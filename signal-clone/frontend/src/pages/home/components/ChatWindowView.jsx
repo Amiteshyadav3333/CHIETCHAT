@@ -144,9 +144,12 @@ export const ChatWindowView = ({
 
     if (!visibleActiveChat) {
         return (
-            <div className="hidden md:flex flex-1 items-center justify-center flex-col text-gray-500">
-                <h2 className="text-2xl font-bold mb-2">Welcome to Ducor</h2>
-                <p>Select a chat or click + to start messaging.</p>
+            <div className="chat-idle-panel hidden min-w-0 flex-1 md:grid">
+                <div className="chat-idle-content">
+                    <img src="/ducor-lion-mark.svg" alt="" width="72" height="72" />
+                    <h2>Pick a conversation</h2>
+                    <p>Select a chat or use the plus button to start a new one.</p>
+                </div>
             </div>
         );
     }

@@ -2,7 +2,7 @@ import React from 'react';
 import AvatarZoom from '../../../components/AvatarZoom';
 import ContactList from '../../../components/ContactList';
 import StatusSection from '../../../components/StatusSection';
-import { PlusIcon, SparklesIcon } from '@heroicons/react/24/outline';
+import { ArchiveBoxIcon, MagnifyingGlassIcon, PlusIcon, SparklesIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { MobileBottomNavigation } from './HomeNavigationRail';
 
 export const ChatSidebar = ({
@@ -38,8 +38,8 @@ export const ChatSidebar = ({
     return (
         <div className={`reddit-chat-sidebar h-full min-h-0 w-full overflow-hidden md:w-[360px] lg:w-[390px] border-r border-gray-800 flex flex-col ${activeChat ? 'hidden md:flex' : 'flex'}`}>
             {/* Header */}
-            <div className="p-4 bg-signal-secondary flex justify-between items-center shadow-md z-10">
-                <div className="flex items-center gap-3">
+            <div className="chat-sidebar-header">
+                <div className="flex min-w-0 items-center gap-3">
                     <div className="relative group cursor-pointer" title="Change profile photo">
                         <AvatarZoom src={user?.avatar} name={user?.username} size="w-10 h-10" />
                         <div className="absolute inset-0 hidden group-hover:flex flex-col items-center justify-center rounded-full bg-black/70 z-10 pointer-events-none gap-0.5">
@@ -56,57 +56,40 @@ export const ChatSidebar = ({
                         onChange={handleAvatarChange}
                         className="hidden"
                     />
-                    <div>
-                        <h2 className="font-bold">{user?.username}</h2>
-                        <p className="text-xs text-green-500">Online</p>
+                    <div className="min-w-0">
+                        <h2 className="truncate text-sm font-semibold text-white">{user?.username}</h2>
+                        <p className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-400"><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-emerald-400" />Online</p>
                     </div>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex shrink-0 gap-2">
                     <button
                         type="button"
                         onClick={onOpenAiChat}
-                        className="rounded-full p-2 text-violet-300 transition-colors hover:bg-violet-500/10 hover:text-violet-200"
+                        className="chat-sidebar-icon chat-sidebar-icon-secondary"
                         title="Talk to AI"
                         aria-label="Talk to AI"
                     >
-                        <SparklesIcon className="h-6 w-6" />
+                        <SparklesIcon className="h-5 w-5" />
                     </button>
-                    <button 
-                        onClick={openNewChat}
-                        className="p-2 hover:bg-gray-700/55 rounded-full text-signal-accent transition-colors" 
-                        title="New Chat"
-                    >
-                        <PlusIcon className="w-6 h-6" />
+                    <button type="button" onClick={openNewChat} className="chat-sidebar-icon chat-sidebar-icon-primary" aria-label="New chat" title="New chat">
+                        <PlusIcon className="h-5 w-5" />
                     </button>
                 </div>
             </div>
 
-            {/* WhatsApp-style Sidebar Search */}
-            <div className="px-3 py-2 bg-[#111b21] flex items-center gap-2">
-                <div className="relative flex-1 flex items-center">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none">
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.2} stroke="currentColor" className="w-4 h-4">
-                            <path strokeLinecap="round" strokeLinejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.604 10.604Z" />
-                        </svg>
-                    </span>
-
+            <div className="chat-sidebar-search-area">
+                <div className="chat-sidebar-search">
+                    <MagnifyingGlassIcon aria-hidden="true" className="h-5 w-5 shrink-0" />
                     <input
                         type="text"
+                        aria-label="Search chats"
                         value={sidebarSearchQuery}
-                        onChange={(e) => setSidebarSearchQuery(e.target.value)}
-                        placeholder="Search or start new chat..."
-                        className="w-full bg-[#202c33] text-sm text-white placeholder-gray-500 rounded-lg pl-9 pr-10 py-[9px] outline-none focus:ring-1 focus:ring-[#00a884]/60 border-none transition-all"
+                        onChange={(event) => setSidebarSearchQuery(event.target.value)}
+                        placeholder="Search chats"
                     />
-
                     {sidebarSearchQuery && (
-                        <button
-                            onClick={() => setSidebarSearchQuery('')}
-                            className="absolute right-9 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white transition-colors"
-                            title="Clear"
-                        >
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-3.5 h-3.5">
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
-                            </svg>
+                        <button type="button" onClick={() => setSidebarSearchQuery('')} aria-label="Clear chat search">
+                            <XMarkIcon aria-hidden="true" className="h-4 w-4" />
                         </button>
                     )}
                 </div>
@@ -121,9 +104,11 @@ export const ChatSidebar = ({
             {(!isMobile || mobileHomeTab === 'chats') && archivedChatsList.length > 0 && (
                 <button
                     onClick={() => setShowArchive(v => !v)}
-                    className="flex items-center gap-2 px-4 py-2 text-xs text-gray-400 hover:text-white hover:bg-white/5 transition-colors"
+                    type="button"
+                    aria-expanded={showArchive}
+                    className="chat-sidebar-archive"
                 >
-                    <span>📦</span>
+                    <ArchiveBoxIcon aria-hidden="true" className="h-4 w-4" />
                     <span className="font-semibold">{showArchive ? 'Hide Archived' : `Archived (${archivedChatsList.length})`}</span>
                 </button>
             )}
@@ -138,6 +123,7 @@ export const ChatSidebar = ({
                 />
             ) : isMobile && mobileHomeTab === 'calls' ? (
                 <ContactList
+                    searchActive={Boolean(sidebarSearchQuery.trim())}
                     chats={filteredChats}
                     activeChat={activeChat}
                     onSelectChat={setActiveChat}
@@ -164,6 +150,7 @@ export const ChatSidebar = ({
                 />
             ) : (
                 <ContactList
+                    searchActive={Boolean(sidebarSearchQuery.trim())}
                     chats={isMobile && mobileHomeTab === 'groups' ? filteredChats.filter(chat => chat.isGroup) : filteredChats}
                     activeChat={activeChat}
                     onSelectChat={setActiveChat}

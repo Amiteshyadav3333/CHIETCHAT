@@ -55,6 +55,7 @@ from routes.notifications_bp import notifications_bp
 from routes.social_bp import social_bp
 from routes.ai_bp import ai_bp
 from routes.business_bp import business_bp
+from routes.local_market_bp import local_market_bp, local_review_bp
 from routes.payments_bp import payments_bp
 from routes.calls_bp import calls_bp
 from routes.saskat_bp import saskat_bp
@@ -122,6 +123,8 @@ _sensitive_limits = {
     '/api/messages/:id': (30, 15 * 60),
     '/api/business/automation/claim': (30, 60),
     '/api/business/shop-chat': (12, 60),
+    '/api/business/local/search': (30, 60),
+    '/api/business/local/write': (20, 60),
     '/api/business/seller': (10, 60 * 60),
     '/api/business/seller/documents': (12, 60 * 60),
     '/api/business/seller/submit': (10, 60 * 60),
@@ -141,13 +144,15 @@ _token_scoped_rate_paths = {
     '/api/chats/:id/scheduled-messages',
     '/api/status/:id/reply', '/api/messages/:id',
     '/api/business/automation/claim',
-    '/api/business/shop-chat',
+    '/api/business/shop-chat', '/api/business/local/search', '/api/business/local/write',
     '/api/business/seller', '/api/business/seller/documents', '/api/business/seller/submit', '/api/business/schedule', '/api/business/delivery-options',
     '/api/business/orders', '/api/business/affiliate-tags', '/api/marketplace/orders/:id/checkout',
     '/api/affiliate/:code/click',
 }
 
 def canonical_sensitive_path():
+    if request.method == 'POST' and request.path.startswith('/api/business/local/') and request.path != '/api/business/local/search':
+        return '/api/business/local/write'
     if request.method == 'POST' and re.fullmatch(r'/api/marketplace/guest-orders/\d+/checkout', request.path):
         return '/api/marketplace/guest-orders/:id/checkout'
     if request.method == 'POST' and re.fullmatch(r'/api/payments/orders/\d+/verify', request.path):
@@ -261,7 +266,7 @@ def add_runtime_headers(response):
     response.headers['Permissions-Policy'] = 'camera=(self), microphone=(self), geolocation=(self)'
     response.headers['X-Frame-Options'] = 'DENY'
     response.headers['Cross-Origin-Opener-Policy'] = 'same-origin-allow-popups'
-    if request.path.startswith(('/api/auth/', '/api/account', '/api/payments/')) or request.headers.get('Authorization'):
+    if request.path.startswith(('/api/auth/', '/api/account', '/api/payments/', '/api/business/local/', '/api/admin/local/')) or request.headers.get('Authorization'):
         response.headers['Cache-Control'] = 'no-store'
     if app.config.get('IS_PRODUCTION') and response.status_code >= 500 and not request.path.startswith('/health/'):
         response.set_data(json.dumps({
@@ -359,6 +364,8 @@ app.register_blueprint(notifications_bp)
 app.register_blueprint(social_bp)
 app.register_blueprint(ai_bp)
 app.register_blueprint(business_bp)
+app.register_blueprint(local_market_bp)
+app.register_blueprint(local_review_bp)
 app.register_blueprint(payments_bp)
 app.register_blueprint(calls_bp)
 app.register_blueprint(saskat_bp)

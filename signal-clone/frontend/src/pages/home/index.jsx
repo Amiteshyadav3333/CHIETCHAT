@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useContext, useRef, useCallback } from 'react';
 import axios from 'axios';
+import { IndiaBrowser, LocalMarket } from '../../features/localMarket/LocalMarket';
 import { AuthContext } from '../../context/AuthContext';
 import { SocketContext } from '../../context/SocketContext';
 import { useEncryption } from '../../hooks/useEncryption';
@@ -48,7 +49,7 @@ import { useBackHandler } from '../../utils/backNavigation';
 import AppFeatureTour from '../../components/AppFeatureTour';
 
 import {
-    ChatBubbleLeftRightIcon, PlayIcon, PhotoIcon, ShoppingBagIcon,
+    ChatBubbleLeftRightIcon, PlayIcon, PhotoIcon, ShoppingBagIcon, GlobeAltIcon, BriefcaseIcon,
     MicrophoneIcon, BellIcon, PlusIcon,
     Cog6ToothIcon
 } from '@heroicons/react/24/outline';
@@ -92,6 +93,7 @@ export const Home = () => {
 
     const [chats, setChats] = useState(() => loadChatMetadata(user?.id));
     const [activeChat, setActiveChat] = useState(null);
+    const [localFeature, setLocalFeature] = useState(null);
     const [showShoppingMarketplace, setShowShoppingMarketplace] = useState(false);
     const [chatWallpaperPrefs, setChatWallpaperPrefs] = useState(() => {
         try { return JSON.parse(localStorage.getItem('chat_wallpaper_preferences') || '{}'); } catch { return {}; }
@@ -2238,11 +2240,13 @@ export const Home = () => {
         { label: 'Notify', icon: BellIcon, active: showNotifications, action: openNotifications, badge: unreadCount },
         { label: 'Publish', icon: PlusIcon, active: false, action: openContentPublisher },
         { label: chatAreaLockEnabled ? 'Chats 🔒' : 'Chats', icon: ChatBubbleLeftRightIcon, active: !showShoppingMarketplace && !nav.showSocial && !nav.showReels && !nav.showPodlive && !nav.showAiChat && !nav.showSmartSpace && !nav.showSaskatAI && !nav.showSettings, action: openChats },
+        { label: 'Browser', icon: GlobeAltIcon, active: localFeature === 'browser', action: () => setLocalFeature('browser') },
+        { label: 'Local Marketplace', icon: BriefcaseIcon, active: localFeature === 'market', action: () => setLocalFeature('market') },
         { label: 'Shopping', icon: ShoppingBagIcon, active: showShoppingMarketplace, action: openShoppingMarketplace },
         { label: 'Settings', icon: Cog6ToothIcon, active: nav.showSettings, action: () => { setShowNotifications(false); setShowSearchModal(false); nav.navigateToView('settings'); } }
     ];
 
-    const featureOverlayOpen = showSearchModal || showLinkPhoneModal || showNotifications || nav.showSettings || nav.showSaskatAI || calls.showCallModal || calls.incomingCall || showShoppingMarketplace;
+    const featureOverlayOpen = showSearchModal || showLinkPhoneModal || showNotifications || nav.showSettings || nav.showSaskatAI || calls.showCallModal || calls.incomingCall || showShoppingMarketplace || Boolean(localFeature);
     const appNavHidden = featureOverlayOpen || Boolean(activeChat);
     const activeChatWallpaperPref = visibleActiveChat ? chatWallpaperPrefs[String(visibleActiveChat.id)] : null;
     const activeChatWallpaper = activeChatWallpaperPref?.type === 'preset' ? activeChatWallpaperPref.value : prefs.wallpaper;
@@ -2567,6 +2571,12 @@ export const Home = () => {
                 token={token}
             />
 
+            {localFeature === 'browser' && <IndiaBrowser onClose={() => setLocalFeature(null)} />}
+            {localFeature === 'market' && <LocalMarket user={user} onClose={() => setLocalFeature(null)} onChat={async (id, name) => {
+                const chat = await startChat({ id, name });
+                if (chat) setLocalFeature(null);
+                return chat;
+            }} />}
             {showShoppingMarketplace && <ShopMarketplace
                 token={token}
                 user={user}

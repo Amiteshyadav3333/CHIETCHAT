@@ -548,7 +548,7 @@ def create_marketplace_checkout(marketplace_order_id):
     client_request_id = str(data.get('clientRequestId') or '').strip()
     if not re.fullmatch(r'[A-Za-z0-9_-]{16,100}', client_request_id):
         return jsonify({'error': 'A valid payment request ID is required'}), 400
-    order = MarketplaceOrder.query.filter_by(id=marketplace_order_id, buyer_id=payer_id).first()
+    order = MarketplaceOrder.query.filter_by(id=marketplace_order_id, buyer_id=payer_id).with_for_update().first()
     if not order: return jsonify({'error': 'Marketplace order not found'}), 404
     if order.status not in {'awaiting_payment'}:
         return jsonify({'error': 'This order is no longer awaiting payment'}), 409

@@ -168,7 +168,7 @@ def get_my_business():
         'deliveryOptions': [{'id': row.id, 'mode': row.mode, 'label': row.label, 'area': row.area or '',
                              'fee': row.fee_paise / 100, 'etaDays': row.eta_days, 'active': row.active}
                             for row in delivery_options],
-        'orders': [order_payload(row, include_guest_contact=True) for row in MarketplaceOrder.query.filter_by(seller_id=user_id)
+        'orders': [order_payload(row, include_guest_contact=True) for row in MarketplaceOrder.query.filter_by(seller_id=user_id).filter(MarketplaceOrder.delivery_mode != 'local_service')
                    .order_by(MarketplaceOrder.created_at.desc()).limit(100).all()],
         'affiliateCommissions': [{'orderId': row.order_id, 'amount': row.amount_paise / 100, 'status': row.status}
             for row in AffiliateCommission.query.filter_by(promoter_id=user_id).order_by(AffiliateCommission.created_at.desc()).limit(100).all()],
@@ -645,13 +645,13 @@ def marketplace_orders():
     user_id = get_current_user_id()
     if not user_id: return jsonify({'error': 'Unauthorized'}), 401
     if request.method == 'GET':
-        rows = MarketplaceOrder.query.filter(or_(MarketplaceOrder.buyer_id == user_id, MarketplaceOrder.seller_id == user_id)).order_by(MarketplaceOrder.created_at.desc()).limit(100).all()
+        rows = MarketplaceOrder.query.filter(MarketplaceOrder.delivery_mode != 'local_service').filter(or_(MarketplaceOrder.buyer_id == user_id, MarketplaceOrder.seller_id == user_id)).order_by(MarketplaceOrder.created_at.desc()).limit(100).all()
         return jsonify({'orders': [order_payload(row, include_guest_contact=(row.seller_id == user_id)) for row in rows]})
     data = get_json_data()
     if request.method == 'PUT':
         try: order_id = int(data.get('orderId'))
         except (TypeError, ValueError): return jsonify({'error': 'Valid order is required'}), 400
-        order = MarketplaceOrder.query.filter_by(id=order_id, seller_id=user_id).first()
+        order = MarketplaceOrder.query.filter_by(id=order_id, seller_id=user_id).filter(MarketplaceOrder.delivery_mode != 'local_service').first()
         if not order: return jsonify({'error': 'Order not found'}), 404
         if data.get('paymentStatus') == 'seller_confirmed':
             if order.payment_status != 'seller_arranged': return jsonify({'error': 'Only seller-arranged orders can be confirmed here'}), 409

@@ -4,6 +4,11 @@ services:
       context: ./signal-clone/backend
       dockerfile: Dockerfile
     environment:
+      SELLER_KYC_ENCRYPTION_KEY: ${SELLER_KYC_ENCRYPTION_KEY:-}
+      MARKETPLACE_CHECKOUT_ENABLED: ${MARKETPLACE_CHECKOUT_ENABLED:-false}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
       APP_ENV: development
       DATABASE_URL: sqlite:////data/cheetchat.db
       REDIS_URL: redis://redis:6379/0

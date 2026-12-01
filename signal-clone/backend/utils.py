@@ -301,7 +301,7 @@ def add_missing_columns(inspector, table_name, columns):
 # Bump this marker whenever models gain columns or tables. Production runs
 # ensure_database_schema() in the pre-deploy step and skips versions it has
 # already applied.
-SCHEMA_VERSION = '20261121_45_guest_marketplace_checkout'
+SCHEMA_VERSION = '20261202_48_local_marketplace'
 
 def ensure_runtime_compat_schema():
     """Repair columns required by the currently deployed models.

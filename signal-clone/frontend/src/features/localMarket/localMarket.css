@@ -1,0 +1,22 @@
+.lm-panel { position: fixed; inset: 0; z-index: 90; background: #0b1821; color: #e6f0f5; display: flex; flex-direction: column; }
+.lm-panel header { display: flex; justify-content: space-between; align-items: center; padding: 14px clamp(16px, 5vw, 60px); background: #102530; border-bottom: 1px solid #314850; }
+.lm-panel h1 { font-size: clamp(20px, 4vw, 30px); font-weight: 700; }
+.lm-panel h2, .lm-review h2 { font-size: 18px; font-weight: 700; }
+.lm-panel main { width: min(100%, 1120px); padding: 18px 16px 40px; margin: 0 auto; overflow: auto; flex: 1; }
+.lm-panel nav, .lm-filter, .lm-review nav { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-block: 10px; }
+.lm-panel button, .lm-panel input, .lm-panel select, .lm-panel textarea, .lm-review button, .lm-review textarea { border: 1px solid #425f6c; border-radius: 8px; background: #142b36; color: inherit; padding: 8px 11px; }
+.lm-panel button, .lm-review button { min-height: 40px; cursor: pointer; }
+.lm-panel button:disabled, .lm-review button:disabled { opacity: .5; cursor: wait; }
+.lm-panel .lm-primary, .lm-panel [aria-pressed=true] { color: #09222b; background: #83e5ca; font-weight: 700; }
+.lm-panel :focus-visible, .lm-review :focus-visible { outline: 2px solid #83e5ca; outline-offset: 2px; }
+.lm-panel small, .lm-panel a { color: #88dfcb; }
+.lm-panel a { text-decoration: underline; }
+.lm-panel p, .lm-review p { overflow-wrap: anywhere; white-space: pre-wrap; }
+.lm-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 265px), 1fr)); gap: 12px; margin-block: 12px; }
+.lm-grid article, .lm-form, .lm-notice { background: #102530; padding: 15px; border: 1px solid #314850; border-radius: 12px; }
+.lm-form { display: grid; max-width: 600px; gap: 8px; margin-block: 12px; }
+.lm-form label { display: grid; min-width: 0; gap: 4px; }
+.lm-form input { min-width: 0; }
+.lm-filter input { flex: 1 1 170px; min-width: 0; }
+.lm-media { display: block; margin-inline: auto; max-width: 100%; max-height: 68dvh; }
+.lm-panel iframe { display: block; width: 100%; height: 68dvh; border: 1px solid #314850; background: white; }

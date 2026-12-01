@@ -154,6 +154,10 @@ services:
         sync: false
       - key: RAZORPAY_WEBHOOK_SECRET
         sync: false
+      - key: MARKETPLACE_CHECKOUT_ENABLED
+        value: "false"
+      - key: SELLER_KYC_ENCRYPTION_KEY
+        sync: false
       - key: VAPID_PUBLIC_KEY
         sync: false
       - key: VAPID_PRIVATE_KEY

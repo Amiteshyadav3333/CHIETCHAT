@@ -1,3 +1,4 @@
+import LocalReview from '../features/localMarket/LocalReview';
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { useNavigate } from '../utils/clientRouter';
@@ -533,6 +534,7 @@ const AdminDashboard = () => {
                     {activeTab === 'sellers' && (
                         <div className="premium-payments-section">
                             <div className="section-header"><div><h2>Marketplace seller applications</h2><p>Review private seller details and each required document before publishing a shop.</p></div><button className="add-ad-btn" onClick={fetchSellerApplications}>Refresh</button></div>
+                            <LocalReview adminToken={adminToken} />
                             {sellerLoading ? <p>Loading seller applications…</p> : sellerApplications.length === 0 ? <div className="settings-card"><p>No applications waiting for review.</p></div> : <div className="premium-payment-list">
                                 {sellerApplications.map(seller => <article className="premium-payment-card" key={seller.userId}>
                                     <div><strong>{seller.shop || seller.legalName}</strong><span>{seller.legalName} · {seller.sellerType}</span><small>User #{seller.userId} · {seller.businessAddress}{seller.returnAddress ? ` · Return: ${seller.returnAddress}` : ''} · Tax ID {seller.taxIdentifierMasked || 'not supplied'}</small>{seller.reviewNote && <small className="text-amber-300">Seller note: {seller.reviewNote}</small>}

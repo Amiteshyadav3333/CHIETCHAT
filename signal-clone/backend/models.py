@@ -832,3 +832,46 @@ class CollaborationMilestone(db.Model):
     chat = db.relationship('Chat')
     creator = db.relationship('User', foreign_keys=[creator_id])
 
+
+
+class LocalListing(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    owner_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), nullable=False, index=True)
+    category = db.Column(db.String(40), nullable=False, index=True)
+    name = db.Column(db.String(80), nullable=False)
+    city = db.Column(db.String(80), nullable=False, index=True)
+    description = db.Column(db.String(1000), nullable=False)
+    daily_paise = db.Column(db.Integer, nullable=False)
+    active = db.Column(db.Boolean, nullable=False, default=False)
+    review_status = db.Column(db.String(16), nullable=False, default='draft', index=True)
+    review_note = db.Column(db.String(500))
+    reviewed_by = db.Column(db.String(120))
+    reviewed_at = db.Column(db.DateTime)
+    revision = db.Column(db.Integer, nullable=False, default=0)
+
+
+class LocalListingDocument(db.Model):
+    listing_id = db.Column(db.Integer, db.ForeignKey('local_listing.id', ondelete='CASCADE'), primary_key=True)
+    kind = db.Column(db.String(24), primary_key=True)
+    content = db.Column(db.LargeBinary, nullable=False)
+    filename = db.Column(db.String(160), nullable=False)
+
+
+class LocalBooking(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    listing_id = db.Column(db.Integer, db.ForeignKey('local_listing.id', ondelete='CASCADE'), nullable=False, index=True)
+    buyer_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), nullable=False, index=True)
+    starts = db.Column(db.Date, nullable=False)
+    ends = db.Column(db.Date, nullable=False)
+    total_paise = db.Column(db.Integer, nullable=False)
+    status = db.Column(db.String(24), nullable=False, default='pending')
+    order_id = db.Column(db.Integer, db.ForeignKey('marketplace_order.id'), unique=True)
+
+
+class LocalReviewAudit(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    listing_id = db.Column(db.Integer, db.ForeignKey('local_listing.id', ondelete='CASCADE'), nullable=False, index=True)
+    reviewer = db.Column(db.String(120), nullable=False)
+    action = db.Column(db.String(16), nullable=False)
+    document_kind = db.Column(db.String(24))
+    created_at = db.Column(db.DateTime, nullable=False, default=utc_now)

@@ -18,6 +18,9 @@ from collections import defaultdict, deque
 from features.calls import CallInviteRegistry
 from features.location import register_location_socket_handlers
 
+MAX_DIRECT_SNAP_VIDEO_BYTES = 15 * 1024 ** 3
+SNAP_ENCRYPTION_CHUNK_BYTES = 1024 ** 2
+
 ALLOWED_MESSAGE_TYPES = {
     'text', 'image', 'video', 'video_note', 'audio', 'file', 'gif', 'sticker',
     'location', 'live_location', 'contact', 'poll', 'game', 'gift', 'birthday',
@@ -614,15 +617,25 @@ def register_socket_events(socketio):
             descriptor = data.get('descriptor')
             descriptor_recipients = descriptor.get('recipients') if isinstance(descriptor, dict) else None
             if (not isinstance(details, dict) or type(details.get('size')) is not int
-                    or details['size'] < 1 or details['size'] > 100 * 1024 * 1024
+                    or details['size'] < 1
                     or not isinstance(details.get('mime'), str) or not details['mime'].startswith('video/')
                     or not isinstance(descriptor, dict) or descriptor.get('url') != f'p2p://{transfer_id}'
-                    or descriptor.get('type') != 'cheetchat/e2ee-media' or descriptor.get('v') != 1
-                    or descriptor.get('algorithm') != 'RSA-OAEP-256/AES-GCM'
+                    or descriptor.get('type') != 'cheetchat/e2ee-media'
                     or not isinstance(descriptor.get('iv'), str) or len(descriptor['iv']) > 128
                     or not isinstance(descriptor_recipients, dict)
                     or not {str(participant_id) for participant_id in participants}.issubset(descriptor_recipients)
                     or any(not isinstance(key, str) or len(key) > 4096 for key in descriptor_recipients.values())):
+                return None
+            if descriptor.get('v') == 1 and descriptor.get('algorithm') == 'RSA-OAEP-256/AES-GCM':
+                if details['size'] > 100 * 1024 * 1024:
+                    return None
+            elif descriptor.get('v') == 2 and descriptor.get('algorithm') == 'RSA-OAEP-256/AES-GCM-CHUNKED':
+                size = descriptor.get('size')
+                if (type(size) is not int or not 0 < size <= MAX_DIRECT_SNAP_VIDEO_BYTES
+                        or len(descriptor['iv']) != 12 or descriptor.get('mime') != details['mime']
+                        or details['size'] != size + 16 * ((size + SNAP_ENCRYPTION_CHUNK_BYTES - 1) // SNAP_ENCRYPTION_CHUNK_BYTES)):
+                    return None
+            else:
                 return None
         elif not valid_session_description(data, 'answer', 'answer'):
             return None

@@ -5,9 +5,10 @@ import { SocketContext } from '../../context/SocketContext';
 import { useEncryption } from '../../hooks/useEncryption';
 import {
     assertPinnedPublicKey, decryptEnvelope, decryptMediaDescriptor,
-    encryptForRecipients, encryptMediaForRecipients,
+    encryptForRecipients, encryptMediaForRecipients, encryptLargeSnapVideo,
     isEncryptedMediaDescriptor, isEncryptedPayload
 } from '../../utils/encryption';
+import { MAX_SNAP_VIDEO_BYTES } from '../../utils/snapChunkCrypto';
 import { sendSnapVideoDirect, receiveSnapVideoDirect } from '../../utils/p2pSnapTransfer';
 import { setChatSnapMediaExpiry } from '../../utils/snapMediaStore';
 import { compressImage, compressVideo, getFileCategory } from '../../utils/mediaCompressor';
@@ -1310,13 +1311,21 @@ export const Home = () => {
         const safeTransportSize = 24 * 1024 * 1024;
         const category = getFileCategory(file);
         const originalSize = file.size;
+        const directSnap = category === 'video' && !activeChat?.isGroup && activeChat?.snapMode === true;
+        const largeSnap = directSnap && file.size > maxSize;
+        if (largeSnap && file.size > MAX_SNAP_VIDEO_BYTES) {
+            alert('Direct Snap videos are limited to 15 GiB.');
+            return;
+        }
         let fileToUpload = file;
         const sendHd = localStorage.getItem('hd_media') === '1';
         const dataSaver = localStorage.getItem('data_saver') === '1';
 
         try {
             const oversizedHdMedia = sendHd && ((category === 'video' && file.size > 24 * 1024 * 1024) || (category === 'image' && file.size > 9 * 1024 * 1024));
-            if (sendHd && !oversizedHdMedia && (category === 'image' || category === 'video')) {
+            if (largeSnap) {
+                setUploadProgress({ fileName: file.name, stage: 'Preparing direct Snap video…', percent: 5, originalSize, compressedSize: originalSize });
+            } else if (sendHd && !oversizedHdMedia && (category === 'image' || category === 'video')) {
                 setUploadProgress({ fileName: file.name, stage: 'HD original selected. Uploading…', percent: 5, originalSize, compressedSize: originalSize });
             } else if (category === 'image') {
                 setUploadProgress({ fileName: file.name, stage: oversizedHdMedia ? 'Creating HD upload copy…' : 'Compressing image...', percent: 10, originalSize, compressedSize: null });
@@ -1356,7 +1365,7 @@ export const Home = () => {
             fileToUpload = file;
         }
 
-        if (fileToUpload.size > maxSize) {
+        if (!largeSnap && fileToUpload.size > maxSize) {
             setUploadProgress(null);
             alert('The original recording is saved in your gallery, but its upload copy is still over 100 MB. Try sharing a shorter clip.');
             return;
@@ -1392,17 +1401,25 @@ export const Home = () => {
         const formData = new FormData();
         try {
             setUploadProgress(prev => ({ ...prev, stage: 'End-to-end encrypting…', percent: Math.max(prev?.percent || 5, 60) }));
-            const encryptedMedia = await encryptMediaForRecipients(recipientPublicKeys, fileToUpload);
-            if (category === 'video' && !activeChat?.isGroup && activeChat?.snapMode === true) {
+            if (directSnap) {
                 const recipient = participants.find(participant => !sameUserId(participant.id, user.id));
                 if (!recipient) throw new Error('Direct Snap video requires a one-to-one chat.');
                 const transferId = crypto.randomUUID();
-                setUploadProgress({ fileName: fileToUpload.name, stage: 'Connecting directly to the other person…', percent: 10, originalSize, compressedSize: fileToUpload.size });
+                let lastEncryptionProgress = -1;
+                const encryptedMedia = largeSnap
+                    ? await encryptLargeSnapVideo(recipientPublicKeys, fileToUpload, transferId, activeChat.id, (done, total) => {
+                        const percent = Math.floor(done / total * 45);
+                        if (percent === lastEncryptionProgress) return;
+                        lastEncryptionProgress = percent;
+                        setUploadProgress({ fileName: fileToUpload.name, stage: 'End-to-end encrypting…', percent, originalSize, compressedSize: fileToUpload.size });
+                    })
+                    : await encryptMediaForRecipients(recipientPublicKeys, fileToUpload);
+                setUploadProgress({ fileName: fileToUpload.name, stage: 'Connecting directly to the other person…', percent: largeSnap ? 45 : 10, originalSize, compressedSize: fileToUpload.size });
                 await sendSnapVideoDirect({
                     socket, chatId: activeChat.id, toUserId: recipient.id, transferId,
                     ciphertext: encryptedMedia.ciphertext, descriptor: encryptedMedia.descriptor,
                     file: fileToUpload,
-                    onProgress: percent => setUploadProgress({ fileName: fileToUpload.name, stage: 'Sending directly to the other person…', percent, originalSize, compressedSize: fileToUpload.size }),
+                    onProgress: percent => setUploadProgress({ fileName: fileToUpload.name, stage: 'Sending directly to the other person…', percent: largeSnap ? 45 + Math.floor(percent * 0.55) : percent, originalSize, compressedSize: fileToUpload.size }),
                 });
                 const descriptor = JSON.stringify({ ...encryptedMedia.descriptor, url: `p2p://${transferId}` });
                 setUploadProgress(null);
@@ -1410,6 +1427,7 @@ export const Home = () => {
                 if (!messageSent) throw new Error('The video was transferred directly, but the chat message could not be saved. Please retry sending it.');
                 return { url: `p2p://${transferId}`, type: preferredType || 'video' };
             }
+            const encryptedMedia = await encryptMediaForRecipients(recipientPublicKeys, fileToUpload);
             formData.append('file', encryptedMedia.ciphertext, 'attachment.e2ee');
             formData.append('encrypted', '1');
             formData.append('mediaKind', category === 'file' ? 'document' : category);

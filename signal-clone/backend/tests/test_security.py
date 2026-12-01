@@ -1097,6 +1097,19 @@ class SecurityTests(unittest.TestCase):
         self.assertEqual(len(relayed), 1)
         self.assertEqual(relayed[0]['args'][0]['answer']['sdp'], 'answer-sdp')
 
+        large_size = 15 * 1024 ** 3
+        large_offer = {
+            **offer,
+            'descriptor': {
+                **offer['descriptor'], 'v': 2, 'algorithm': 'RSA-OAEP-256/AES-GCM-CHUNKED',
+                'size': large_size, 'iv': 'AAAAAAAAAAA=', 'mime': 'video/webm',
+            },
+            'file': {**offer['file'], 'size': large_size + 16 * (large_size // 1024 ** 2)},
+        }
+        self.assertTrue(sender.emit('snap_transfer_offer', large_offer, callback=True)['ok'])
+        large_offer['file']['size'] += 1
+        self.assertFalse(sender.emit('snap_transfer_offer', large_offer, callback=True)['ok'])
+
         oversized = dict(offer, transferId='b34bfad5-b2f8-4a70-b596-24645e05330c', descriptor={'url': 'p2p://b34bfad5-b2f8-4a70-b596-24645e05330c'}, file={'size': 100 * 1024 * 1024 + 1, 'mime': 'video/webm'})
         rejected = sender.emit('snap_transfer_offer', oversized, callback=True)
         self.assertFalse(rejected['ok'])

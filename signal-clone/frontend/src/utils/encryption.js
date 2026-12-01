@@ -1,6 +1,8 @@
 // Hybrid message encryption: a fresh AES-GCM key protects each message envelope;
 // RSA-OAEP wraps that key independently for every authorized recipient.
-import { getEncryptedSnapMedia } from './snapMediaStore';
+import { getEncryptedSnapMedia, openEncryptedSnapWriter } from './snapMediaStore';
+import { encryptSnapVideoChunks, MAX_SNAP_VIDEO_BYTES, snapCiphertextSize } from './snapChunkCrypto';
+import { createSnapPlaybackUrl, requireLargeSnapPlayback } from './snapPlayback';
 
 export const generateKeys = async () => {
     if (!window.crypto || !window.crypto.subtle) {
@@ -296,14 +298,7 @@ export const encryptMediaForRecipients = async (recipientPublicKeys, file) => {
     const ciphertext = await window.crypto.subtle.encrypt(
         { name: "AES-GCM", iv }, key, await file.arrayBuffer()
     );
-    const rawKey = await window.crypto.subtle.exportKey("raw", key);
-    const recipients = {};
-    for (const [userId, publicKeyString] of Object.entries(recipientPublicKeys)) {
-        const publicKey = await importPublicKey(publicKeyString);
-        recipients[userId] = arrayBufferToBase64(await window.crypto.subtle.encrypt(
-            { name: "RSA-OAEP" }, publicKey, rawKey
-        ));
-    }
+    const recipients = await wrapMediaKey(recipientPublicKeys, key);
     return {
         ciphertext: new Blob([ciphertext], { type: "application/octet-stream" }),
         descriptor: {
@@ -316,10 +311,49 @@ export const encryptMediaForRecipients = async (recipientPublicKeys, file) => {
     };
 };
 
+async function wrapMediaKey(recipientPublicKeys, key) {
+    const rawKey = await window.crypto.subtle.exportKey("raw", key);
+    const recipients = {};
+    for (const [userId, publicKeyString] of Object.entries(recipientPublicKeys)) {
+        const publicKey = await importPublicKey(publicKeyString);
+        recipients[userId] = arrayBufferToBase64(await window.crypto.subtle.encrypt(
+            { name: "RSA-OAEP" }, publicKey, rawKey
+        ));
+    }
+    return recipients;
+}
+
+export async function encryptLargeSnapVideo(recipientPublicKeys, file, transferId, chatId, onProgress) {
+    if (file.size < 1 || file.size > MAX_SNAP_VIDEO_BYTES) throw new Error('Snap videos are limited to 15 GiB.');
+    await requireLargeSnapPlayback();
+    const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
+    const prefix = crypto.getRandomValues(new Uint8Array(8));
+    const recipients = await wrapMediaKey(recipientPublicKeys, key);
+    const writer = await openEncryptedSnapWriter(transferId, { chatId, kind: 'video' }, snapCiphertextSize(file.size));
+    if (!writer) throw new Error('This browser does not support disk storage for large Snap videos.');
+    try {
+        await encryptSnapVideoChunks(file, key, prefix, writer, onProgress);
+        await writer.finish();
+        return {
+            ciphertext: await getEncryptedSnapMedia(transferId),
+            descriptor: {
+                v: 2, type: MEDIA_ENVELOPE_TYPE, algorithm: 'RSA-OAEP-256/AES-GCM-CHUNKED',
+                iv: arrayBufferToBase64(prefix), recipients, url: `p2p://${transferId}`,
+                name: String(file.name || 'snap-video').slice(0, 255),
+                mime: file.type, size: file.size,
+            },
+        };
+    } catch (error) {
+        await writer.discard();
+        throw error;
+    }
+}
+
 export const isEncryptedMediaDescriptor = (value) => {
     try {
         const parsed = typeof value === "string" ? JSON.parse(value) : value;
-        return parsed?.type === MEDIA_ENVELOPE_TYPE && parsed?.v === 1 &&
+        return parsed?.type === MEDIA_ENVELOPE_TYPE && (parsed?.v === 1 ||
+            (parsed?.v === 2 && parsed?.algorithm === 'RSA-OAEP-256/AES-GCM-CHUNKED' && parsed.url?.startsWith('p2p://'))) &&
             typeof parsed.url === "string" && parsed.url.length > 0 &&
             parsed.recipients && typeof parsed.recipients === "object";
     } catch {
@@ -336,6 +370,7 @@ export const decryptMediaDescriptor = async (privateKey, userId, value) => {
         { name: "RSA-OAEP" }, privateKey, base64ToArrayBuffer(wrappedKey)
     );
     const key = await window.crypto.subtle.importKey("raw", rawKey, { name: "AES-GCM" }, false, ["decrypt"]);
+    if (descriptor.v === 2) return createSnapPlaybackUrl(descriptor, key, new Uint8Array(base64ToArrayBuffer(descriptor.iv)));
     let ciphertext;
     if (descriptor.url.startsWith('p2p://')) {
         const transferId = descriptor.url.slice('p2p://'.length);

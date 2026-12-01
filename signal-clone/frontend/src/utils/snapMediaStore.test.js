@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import 'fake-indexeddb/auto';
-import { getEncryptedSnapMedia, saveEncryptedSnapMedia, setChatSnapMediaExpiry } from './snapMediaStore';
+import { deleteEncryptedSnapMedia, getEncryptedSnapMedia, openEncryptedSnapWriter, saveEncryptedSnapMedia, setChatSnapMediaExpiry } from './snapMediaStore';
 
 describe('direct Snap media store', () => {
     beforeEach(async () => {
@@ -26,6 +26,38 @@ describe('direct Snap media store', () => {
         const restored = await getEncryptedSnapMedia(transferId);
         expect(await restored.text()).toBe('ciphertext bytes');
         expect(restored.type).toBe('application/octet-stream');
+    });
+
+    it('writes encrypted chunks to origin-private disk and removes the local file on deletion', async () => {
+        const chunks = [];
+        const writable = {
+            write: vi.fn(async chunk => { chunks.push(chunk); }),
+            close: vi.fn(async () => {}),
+        };
+        const handle = {
+            createWritable: vi.fn(async () => writable),
+            getFile: vi.fn(async () => new Blob(chunks)),
+        };
+        const directory = {
+            getFileHandle: vi.fn(async () => handle),
+            removeEntry: vi.fn(async () => {}),
+        };
+        const root = { getDirectoryHandle: vi.fn(async () => directory) };
+        vi.stubGlobal('navigator', { storage: { getDirectory: async () => root } });
+        try {
+            const id = crypto.randomUUID();
+            const writer = await openEncryptedSnapWriter(id, { chatId: 7 });
+            await writer.write(new Uint8Array([1, 2]).buffer);
+            await writer.write(new Uint8Array([3]).buffer);
+            await writer.finish();
+            expect(new Uint8Array(await (await getEncryptedSnapMedia(id)).arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
+            expect(writable.close).toHaveBeenCalledOnce();
+            await deleteEncryptedSnapMedia(id);
+            expect(directory.removeEntry).toHaveBeenCalledWith(expect.stringMatching(/\.snap$/));
+            await expect(getEncryptedSnapMedia(id)).rejects.toThrow('only available');
+        } finally {
+            vi.unstubAllGlobals();
+        }
     });
 
     it('expires stored video after ten minutes', async () => {

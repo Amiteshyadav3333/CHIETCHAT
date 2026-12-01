@@ -12,19 +12,57 @@ const openStore = () => new Promise((resolve, reject) => {
     request.onerror = () => reject(request.error || new Error('Could not open local Snap storage.'));
 });
 
-export const saveEncryptedSnapMedia = async (transferId, blob, metadata = {}) => {
+async function saveEntry(transferId, storage, metadata) {
     const db = await openStore();
     try {
         await new Promise((resolve, reject) => {
             const transaction = db.transaction(STORE_NAME, 'readwrite');
             const sessionExpiry = metadata.chatId ? Number(globalThis.localStorage?.getItem(`snap_media_expiry_${metadata.chatId}`) || 0) : 0;
-            transaction.objectStore(STORE_NAME).put({ transferId, blob, metadata, savedAt: Date.now(), expiresAt: sessionExpiry || null });
+            transaction.objectStore(STORE_NAME).put({ transferId, ...storage, metadata, savedAt: Date.now(), expiresAt: sessionExpiry || null });
             transaction.oncomplete = resolve;
             transaction.onerror = () => reject(transaction.error || new Error('Could not save direct Snap video locally.'));
             transaction.onabort = () => reject(transaction.error || new Error('Local Snap storage is full.'));
         });
     } finally { db.close(); }
-};
+}
+
+export const saveEncryptedSnapMedia = (transferId, blob, metadata = {}) => saveEntry(transferId, { blob }, metadata);
+
+async function snapFiles() {
+    const root = await navigator.storage.getDirectory();
+    return root.getDirectoryHandle('ducor-encrypted-snap', { create: true });
+}
+
+export async function openEncryptedSnapWriter(transferId, metadata = {}, requiredBytes = 0) {
+    if (typeof globalThis.navigator?.storage?.getDirectory !== 'function') return null;
+    const estimate = requiredBytes ? await navigator.storage.estimate?.() : null;
+    if (estimate && Number.isFinite(estimate.quota) && Number.isFinite(estimate.usage)
+            && estimate.quota - estimate.usage < requiredBytes) {
+        throw new Error('This device does not have enough browser storage for this Snap video.');
+    }
+    const directory = await snapFiles();
+    const diskFile = `${crypto.randomUUID()}.snap`;
+    const handle = await directory.getFileHandle(diskFile, { create: true });
+    let writer;
+    try {
+        writer = await handle.createWritable();
+    } catch (error) {
+        await directory.removeEntry(diskFile).catch(() => {});
+        throw error;
+    }
+
+    return {
+        write: chunk => writer.write(chunk),
+        finish: async () => {
+            await writer.close();
+            await saveEntry(transferId, { diskFile }, metadata);
+        },
+        discard: async () => {
+            await writer.abort().catch(() => {});
+            await directory.removeEntry(diskFile).catch(() => {});
+        },
+    };
+}
 
 export const getEncryptedSnapMedia = async transferId => {
     const db = await openStore();
@@ -38,6 +76,10 @@ export const getEncryptedSnapMedia = async transferId => {
         if ((result.expiresAt && Date.now() > result.expiresAt) || Date.now() - result.savedAt > MAX_AGE_MS) {
             await deleteEncryptedSnapMedia(transferId);
             throw new Error('This direct Snap video has expired.');
+        }
+        if (result.diskFile) {
+            const directory = await snapFiles();
+            return (await directory.getFileHandle(result.diskFile)).getFile();
         }
         return result.blob;
     } finally { db.close(); }
@@ -73,12 +115,24 @@ export const setChatSnapMediaExpiry = async (chatId, expiresAt) => {
 
 export const deleteEncryptedSnapMedia = async transferId => {
     const db = await openStore();
+    let diskFile;
     try {
         await new Promise((resolve, reject) => {
             const transaction = db.transaction(STORE_NAME, 'readwrite');
-            transaction.objectStore(STORE_NAME).delete(transferId);
+            const store = transaction.objectStore(STORE_NAME);
+            const request = store.get(transferId);
+            request.onsuccess = () => {
+                diskFile = request.result?.diskFile;
+                store.delete(transferId);
+            };
             transaction.oncomplete = resolve;
             transaction.onerror = () => reject(transaction.error || new Error('Could not delete expired Snap video.'));
         });
     } finally { db.close(); }
+    if (diskFile) {
+        const directory = await snapFiles();
+        await directory.removeEntry(diskFile).catch(error => {
+            if (error.name !== 'NotFoundError') throw error;
+        });
+    }
 };

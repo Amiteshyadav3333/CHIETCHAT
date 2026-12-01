@@ -7,11 +7,14 @@ class MockDataChannel {
     binaryType = 'blob';
     bufferedAmount = 0;
     sent = [];
+    sentBytes = 0;
     close() {}
     send(value) {
         this.sent.push(value);
         if (value instanceof ArrayBuffer) {
             const metadata = JSON.parse(this.sent[0]);
+            this.sentBytes += value.byteLength;
+            if (this.sentBytes !== metadata.size) return;
             setTimeout(() => this.onmessage?.({ data: JSON.stringify({ kind: 'complete', transferId: metadata.transferId, size: metadata.size }) }), 0);
         }
     }
@@ -19,6 +22,7 @@ class MockDataChannel {
 
 class MockPeerConnection {
     iceGatheringState = 'complete';
+    sctp = { maxMessageSize: 8 };
     connectionState = 'connected';
     localDescription = null;
     constructor() { this.channel = new MockDataChannel(); globalThis.lastSnapPeer = this; }
@@ -94,7 +98,7 @@ describe('direct Snap transfer', () => {
         });
         const channel = globalThis.lastSnapPeer.channel;
         expect(channel.sent[0]).toContain('"kind":"file"');
-        expect(channel.sent.slice(1)).toEqual([expect.any(ArrayBuffer)]);
+        expect(channel.sent.slice(1).map(chunk => chunk.byteLength)).toEqual([8, 7]);
         expect(socket.emit).toHaveBeenCalledWith('snap_transfer_offer', expect.objectContaining({ transferId, toUserId: 9 }), expect.any(Function));
         expect(fetchSpy).not.toHaveBeenCalled();
         expect(await (await getEncryptedSnapMedia(transferId)).text()).toBe('encrypted-video');

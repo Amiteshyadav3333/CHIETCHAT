@@ -18,5 +18,3 @@
 .lm-form label { display: grid; min-width: 0; gap: 4px; }
 .lm-form input { min-width: 0; }
 .lm-filter input { flex: 1 1 170px; min-width: 0; }
-.lm-media { display: block; margin-inline: auto; max-width: 100%; max-height: 68dvh; }
-.lm-panel iframe { display: block; width: 100%; height: 68dvh; border: 1px solid #314850; background: white; }

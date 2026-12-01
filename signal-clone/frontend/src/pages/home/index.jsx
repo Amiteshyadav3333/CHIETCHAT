@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useContext, useRef, useCallback } from 'react';
 import axios from 'axios';
-import { IndiaBrowser, LocalMarket } from '../../features/localMarket/LocalMarket';
+import { LocalMarket } from '../../features/localMarket/LocalMarket';
+import IndiaBrowser from '../../features/localMarket/IndiaBrowser';
 import { AuthContext } from '../../context/AuthContext';
 import { SocketContext } from '../../context/SocketContext';
 import { useEncryption } from '../../hooks/useEncryption';

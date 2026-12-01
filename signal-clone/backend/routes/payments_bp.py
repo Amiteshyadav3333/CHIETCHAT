@@ -155,7 +155,7 @@ def fetch_provider_subscription(subscription_id):
 
 
 def cancel_provider_subscription(subscription_id):
-    return provider_request(f'subscriptions/{subscription_id}/cancel', 'POST', {'cancel_at_cycle_end': 0})
+    return provider_request(f'subscriptions/{subscription_id}/cancel', 'POST', {'cancel_at_cycle_end': False})
 
 
 def activate_premium_for_month(user, paid_through=None, duration_months=1, plan_code=None):
@@ -312,6 +312,29 @@ def create_premium_order():
     return jsonify({'payment': payment_payload(pending), 'checkout': {'keyId': key_id}}), 201
 
 
+TERMINAL_SUBSCRIPTION_STATUSES = ('cancelled', 'completed', 'expired')
+
+
+def premium_subscription_query(user_id):
+    return PremiumSubscription.query.filter_by(user_id=user_id).order_by(PremiumSubscription.id.desc())
+
+
+def active_premium_subscription(user_id):
+    return premium_subscription_query(user_id).filter(
+        PremiumSubscription.status.notin_(TERMINAL_SUBSCRIPTION_STATUSES),
+    ).first()
+
+
+def serialize_premium_subscription(record):
+    return {
+        'id': record.id,
+        'status': record.status,
+        'planCode': record.plan_code,
+        'currentPeriodEnd': iso_utc(record.current_period_end),
+        'canCancel': record.status not in TERMINAL_SUBSCRIPTION_STATUSES,
+    }
+
+
 @payments_bp.route('/api/premium/subscription', methods=['POST'])
 def create_premium_subscription():
     user_id = get_current_user_id()
@@ -328,16 +351,17 @@ def create_premium_subscription():
     request_id = str(data.get('clientRequestId') or '').strip()
     if not re.fullmatch(r'[A-Za-z0-9_-]{16,100}', request_id):
         return jsonify({'error': 'A valid subscription request ID is required'}), 400
+    # Serialize mandate creation for the same account across checkout tabs.
+    if User.query.filter_by(id=user_id).with_for_update().first() is None:
+        return jsonify({'error': 'Unauthorized'}), 401
     existing = PremiumSubscription.query.filter_by(user_id=user_id, client_request_id=request_id).first()
     if existing:
-        return jsonify({'subscription': {'id': existing.id, 'providerSubscriptionId': existing.provider_subscription_id, 'status': existing.status}, 'checkout': {'keyId': key_id}})
-    live_subscription = PremiumSubscription.query.filter_by(user_id=user_id).filter(
-        PremiumSubscription.status.notin_(['cancelled', 'completed', 'halted'])
-    ).order_by(PremiumSubscription.id.desc()).first()
+        return jsonify({'subscription': {**serialize_premium_subscription(existing), 'providerSubscriptionId': existing.provider_subscription_id}, 'checkout': {'keyId': key_id}})
+    live_subscription = active_premium_subscription(user_id)
     if live_subscription:
         if live_subscription.plan_code != plan_code:
             return jsonify({'error': 'Cancel your current Autopay subscription before selecting a different plan'}), 409
-        return jsonify({'subscription': {'id': live_subscription.id, 'providerSubscriptionId': live_subscription.provider_subscription_id, 'status': live_subscription.status}, 'checkout': {'keyId': key_id}})
+        return jsonify({'subscription': {**serialize_premium_subscription(live_subscription), 'providerSubscriptionId': live_subscription.provider_subscription_id}, 'checkout': {'keyId': key_id}})
     try:
         provider_plan = fetch_provider_plan(plan['provider_plan_id'])
         provider_item = provider_plan.get('item') or {}
@@ -356,7 +380,7 @@ def create_premium_subscription():
             status=provider.get('status', 'created'))
         db.session.add(record)
         db.session.commit()
-        return jsonify({'subscription': {'id': record.id, 'providerSubscriptionId': record.provider_subscription_id, 'status': record.status}, 'checkout': {'keyId': key_id}}), 201
+        return jsonify({'subscription': {**serialize_premium_subscription(record), 'providerSubscriptionId': record.provider_subscription_id}, 'checkout': {'keyId': key_id}}), 201
     except Exception as exc:
         db.session.rollback()
         report_safe_exception('premium_subscription_creation_failed', exc)
@@ -368,10 +392,10 @@ def get_premium_subscription():
     user_id = get_current_user_id()
     if not user_id:
         return jsonify({'error': 'Unauthorized'}), 401
-    record = PremiumSubscription.query.filter_by(user_id=user_id).order_by(PremiumSubscription.id.desc()).first()
+    record = active_premium_subscription(user_id) or premium_subscription_query(user_id).first()
     if not record:
         return jsonify({'subscription': None})
-    return jsonify({'subscription': {'status': record.status, 'currentPeriodEnd': iso_utc(record.current_period_end), 'planCode': record.plan_code}})
+    return jsonify({'subscription': serialize_premium_subscription(record)})
 
 
 @payments_bp.route('/api/premium/subscription/cancel', methods=['POST'])
@@ -379,18 +403,25 @@ def cancel_premium_subscription():
     user_id = get_current_user_id()
     if not user_id:
         return jsonify({'error': 'Unauthorized'}), 401
-    record = PremiumSubscription.query.filter_by(user_id=user_id).order_by(PremiumSubscription.id.desc()).first()
+    subscription_id = get_json_data().get('subscriptionId')
+    if subscription_id is None:
+        record = active_premium_subscription(user_id) or premium_subscription_query(user_id).first()
+    elif type(subscription_id) is int and subscription_id > 0:
+        record = PremiumSubscription.query.filter_by(user_id=user_id, id=subscription_id).first()
+    else:
+        return jsonify({'error': 'Invalid subscription ID'}), 400
     if not record:
         return jsonify({'error': 'No Premium autopay subscription was found'}), 404
-    if record.status in ('cancelled', 'completed', 'halted'):
-        return jsonify({'status': record.status})
+    if record.status in TERMINAL_SUBSCRIPTION_STATUSES:
+        return jsonify({'status': record.status, 'subscription': serialize_premium_subscription(record)})
     try:
         provider = cancel_provider_subscription(record.provider_subscription_id)
-        if provider.get('id') != record.provider_subscription_id:
+        if provider.get('id') != record.provider_subscription_id or provider.get('status') != 'cancelled':
             raise RuntimeError('Payment provider returned inconsistent subscription details')
-        record.status = provider.get('status', 'cancelled')
+        record.status = 'cancelled'
         db.session.commit()
-        return jsonify({'status': record.status, 'premiumExpiresAt': iso_utc(record.current_period_end)})
+        return jsonify({'status': record.status, 'premiumExpiresAt': iso_utc(record.current_period_end),
+                        'subscription': serialize_premium_subscription(record)})
     except Exception as exc:
         db.session.rollback()
         report_safe_exception('premium_subscription_cancel_failed', exc)
@@ -408,7 +439,7 @@ def verify_premium_subscription():
     signature = str(data.get('razorpay_signature') or '')
     record = PremiumSubscription.query.filter_by(user_id=user_id, provider_subscription_id=subscription_id).first()
     _, secret = razorpay_credentials()
-    expected = hmac.new(secret.encode(), f'{subscription_id}|{payment_id}'.encode(), hashlib.sha256).hexdigest() if secret else ''
+    expected = hmac.new(secret.encode(), f'{payment_id}|{record.provider_subscription_id}'.encode(), hashlib.sha256).hexdigest() if secret and record else ''
     if not record or not payment_id or not signature or not hmac.compare_digest(expected, signature):
         return jsonify({'error': 'Subscription verification failed'}), 400
     try:
@@ -420,7 +451,7 @@ def verify_premium_subscription():
     expected_plan = get_premium_plan(record.plan_code)
     if (not expected_plan
             or provider_payment.get('id') != payment_id
-            or provider_payment.get('subscription_id') != subscription_id
+            or provider_payment.get('subscription_id') not in (None, subscription_id)
             or str(provider_payment.get('currency') or '').upper() != 'INR'
             or provider_subscription.get('id') != subscription_id
             or provider_subscription.get('plan_id') != expected_plan['provider_plan_id']
@@ -440,7 +471,8 @@ def verify_premium_subscription():
             duration_months=record.duration_months, plan_code=record.plan_code)
     db.session.commit()
     return jsonify({'ok': True, 'status': record.status, 'premiumActive': first_cycle_paid,
-        'premiumExpiresAt': iso_utc(paid_through) if first_cycle_paid else None})
+        'premiumExpiresAt': iso_utc(paid_through) if first_cycle_paid else None,
+        'subscription': serialize_premium_subscription(record)})
 
 
 @payments_bp.route('/api/payments/orders', methods=['POST'])

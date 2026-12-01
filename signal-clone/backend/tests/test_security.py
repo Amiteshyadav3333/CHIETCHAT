@@ -30,7 +30,7 @@ import app as app_module
 from app import app, socketio, _rate_windows, _sensitive_limits
 from models import (
     db, User, ActiveSession, Chat, ChatParticipant, BusinessProfile, CatalogProduct,
-    PaymentOrder, Message, PushSubscription, Reel, SocialPost, Status, MediaDeletionTask, BusinessAutomation,
+    PaymentOrder, PremiumSubscription, Message, PushSubscription, Reel, SocialPost, Status, MediaDeletionTask, BusinessAutomation,
     UploadAsset, ScheduledMessage, Contact, CallRecord, WorkerHeartbeat, AiConversation,
     SocialPostLike, SocialPostComment, SocialPollVote,
     SellerAccount, ShopSchedule, ShopDeliveryOption, MarketplaceOrder, MarketplaceOrderLine,
@@ -1563,6 +1563,56 @@ class SecurityTests(unittest.TestCase):
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.json['payment']['amount'], 125.5)
         self.assertFalse(response.json['payment']['verified'])
+
+    @patch('routes.payments_bp.fetch_provider_subscription')
+    @patch('routes.payments_bp.fetch_provider_payment')
+    def test_upi_autopay_verifies_razorpay_subscription_signature(self, payment, subscription):
+        with app.app_context():
+            db.session.add(PremiumSubscription(
+                user_id=self.user_id, client_request_id='fixture-upi-setup', provider_subscription_id='sub_upi_test', plan_code='basic_monthly',
+                amount_paise=19900, duration_months=1,
+            ))
+            db.session.commit()
+        payment.return_value = {'id': 'pay_upi_test', 'currency': 'INR', 'status': 'captured', 'amount': 19900}
+        subscription.return_value = {
+            'id': 'sub_upi_test', 'plan_id': 'plan_upi_test', 'status': 'active',
+            'current_end': int((utc_now() + timedelta(days=30)).timestamp()),
+        }
+        payload = {'razorpay_payment_id': 'pay_upi_test', 'razorpay_subscription_id': 'sub_upi_test'}
+        with patch.dict(os.environ, {'RAZORPAY_KEY_SECRET': 'test-secret', 'RAZORPAY_PLAN_BASIC_MONTHLY': 'plan_upi_test'}):
+            payload['razorpay_signature'] = hmac.new(b'test-secret', b'sub_upi_test|pay_upi_test', hashlib.sha256).hexdigest()
+            rejected = self.client.post('/api/premium/subscription/verify', json=payload, headers=self.auth_headers())
+            self.assertEqual(rejected.status_code, 400)
+            payment.assert_not_called()
+            payload['razorpay_signature'] = hmac.new(b'test-secret', b'pay_upi_test|sub_upi_test', hashlib.sha256).hexdigest()
+            verified = self.client.post('/api/premium/subscription/verify', json=payload, headers=self.auth_headers())
+        self.assertEqual(verified.status_code, 200, verified.json)
+        self.assertTrue(verified.json['premiumActive'])
+        self.assertTrue(verified.json['subscription']['canCancel'])
+
+    @patch('routes.payments_bp.cancel_provider_subscription')
+    def test_upi_autopay_cancellation_preserves_paid_period_and_is_retry_safe(self, cancel):
+        with app.app_context():
+            user = db.session.get(User, self.user_id)
+            user.is_premium = True
+            user.premium_expires_at = utc_now() + timedelta(days=12)
+            record = PremiumSubscription(
+                user_id=self.user_id, client_request_id='fixture-upi-cancel', provider_subscription_id='sub_cancel_test', plan_code='basic_monthly',
+                amount_paise=19900, duration_months=1, status='active', current_period_end=user.premium_expires_at,
+            )
+            db.session.add(record)
+            db.session.commit()
+            subscription_id = record.id
+            expires_at = user.premium_expires_at
+        cancel.return_value = {'id': 'sub_cancel_test', 'status': 'cancelled'}
+        for _ in range(2):
+            response = self.client.post('/api/premium/subscription/cancel', json={'subscriptionId': subscription_id},
+                headers=self.auth_headers())
+            self.assertEqual(response.status_code, 200, response.json)
+            self.assertFalse(response.json['subscription']['canCancel'])
+        cancel.assert_called_once_with('sub_cancel_test')
+        with app.app_context():
+            self.assertEqual(db.session.get(User, self.user_id).premium_expires_at, expires_at)
 
     def test_payment_checkout_requires_complete_provider_and_webhook_configuration(self):
         with patch.dict(os.environ, {

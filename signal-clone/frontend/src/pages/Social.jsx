@@ -1332,11 +1332,14 @@ const Social = ({ onBack, deepLink, onDeepLinkConsumed, onShareToChat, onDirectM
             const order = await axios.post(autopay ? '/api/premium/subscription' : '/api/premium/order', { clientRequestId: newPaymentRequestId(), planCode: selectedPremiumPlan }, { headers });
             await loadRazorpayCheckout();
             const { payment, subscription, checkout } = order.data;
+            if (autopay && !['created', 'pending'].includes(subscription.status)) {
+                throw new Error('Manage your existing AutoPay in Settings → Premium.');
+            }
             const instance = new window.Razorpay({
                 key: checkout.keyId, name: 'Ducor Premium',
                 description: `${selectedPlan.name} · ${autopay ? 'recurring Autopay' : 'one-time access'}`,
                 prefill: getRazorpayUpiPrefill(user),
-                config: getRazorpayUpiCheckoutConfig(),
+                config: getRazorpayUpiCheckoutConfig({ autopay }),
                 ...(autopay ? { subscription_id: subscription.providerSubscriptionId } : { amount: Math.round(payment.amount * 100), currency: payment.currency, order_id: payment.providerOrderId }),
                 handler: async result => {
                     try {
@@ -1628,7 +1631,7 @@ const Social = ({ onBack, deepLink, onDeepLinkConsumed, onShareToChat, onDirectM
                             </button>)}
                         </div>
                         <button disabled={premiumBuying || !premiumCheckoutEnabled || !premiumPlans.length} onClick={() => buyPremium(false)} className="mt-3 w-full rounded-xl bg-violet-500 py-3.5 text-sm font-black text-white hover:bg-violet-400 disabled:opacity-60">{!premiumCheckoutEnabled ? 'Checkout unavailable' : premiumBuying ? 'Opening secure checkout…' : `Pay via UPI · ₹${(premiumPlans.find(plan => plan.code === selectedPremiumPlan)?.amount || 0).toLocaleString('en-IN')}`}</button>
-                        <button disabled={premiumBuying || !premiumPlans.find(plan => plan.code === selectedPremiumPlan)?.autopayEnabled} onClick={() => buyPremium(true)} className="mt-2 w-full rounded-xl border border-violet-300/30 py-3.5 text-sm font-black text-violet-100 hover:bg-violet-400/10 disabled:opacity-50">{premiumPlans.find(plan => plan.code === selectedPremiumPlan)?.autopayEnabled ? 'Set up Autopay' : 'Autopay unavailable for this plan'}</button>
+                        <button disabled={premiumBuying || !premiumPlans.find(plan => plan.code === selectedPremiumPlan)?.autopayEnabled} onClick={() => buyPremium(true)} className="mt-2 w-full rounded-xl border border-violet-300/30 py-3.5 text-sm font-black text-violet-100 hover:bg-violet-400/10 disabled:opacity-50">{premiumPlans.find(plan => plan.code === selectedPremiumPlan)?.autopayEnabled ? 'Set up UPI AutoPay' : 'UPI AutoPay unavailable for this plan'}</button>
                         <p className="mt-3 text-[11px] leading-4 text-gray-400">The backend verifies each payment with Razorpay before Premium access is granted.</p>
                         <button onClick={() => setPremiumPrompt(false)} className="mt-3 text-sm font-semibold text-gray-400">Maybe later</button>
                     </div>

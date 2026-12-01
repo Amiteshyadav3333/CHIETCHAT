@@ -2421,6 +2421,8 @@ export const Home = () => {
                 totalUnreadMessages={totalUnreadMessages}
                 startCallForChat={calls.startCallForChat}
                 onOpenShopping={openShoppingMarketplace}
+                onOpenBrowser={() => setLocalFeature('browser')}
+                onOpenLocalMarket={() => setLocalFeature('market')}
                 onDeleteSelectedChats={handleDeleteSelectedChats}
             />
 

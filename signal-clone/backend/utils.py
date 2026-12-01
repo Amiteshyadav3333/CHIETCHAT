@@ -18,6 +18,7 @@ from models import (
     BusinessProfile, SellerAccount, SellerVerificationDocument, SellerVerificationAudit,
     BusinessAutomation, BusinessProfileView, BusinessAutoReplyLog, CatalogProduct,
     ShopSchedule, ShopDeliveryOption, MarketplaceOrder, MarketplaceOrderLine,
+    LocalListing, LocalListingDocument, LocalBooking, LocalReviewAudit,
     AffiliateProductTag, AffiliateCommission, PaymentOrder, PremiumSubscription, ChatParticipant, MessageDeletion,
 )
 import cloudinary.uploader
@@ -325,7 +326,9 @@ def ensure_runtime_compat_schema():
                     BusinessAutoReplyLog.__table__, CatalogProduct.__table__,
                     ShopSchedule.__table__, ShopDeliveryOption.__table__,
                     AffiliateProductTag.__table__, MarketplaceOrder.__table__,
-                    MarketplaceOrderLine.__table__, AffiliateCommission.__table__,
+                    MarketplaceOrderLine.__table__,
+                    LocalListing.__table__, LocalListingDocument.__table__,
+                    LocalBooking.__table__, LocalReviewAudit.__table__, AffiliateCommission.__table__,
                     PaymentOrder.__table__, PremiumSubscription.__table__, ChatParticipant.__table__, MessageDeletion.__table__],
             checkfirst=True,
         )

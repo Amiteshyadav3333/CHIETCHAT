@@ -1,6 +1,6 @@
 import React from 'react';
 import AvatarZoom from '../../../components/AvatarZoom';
-import { ChatBubbleLeftRightIcon, ClockIcon, PhoneIcon, UserGroupIcon, PlusIcon, BellIcon, ChevronDownIcon, UserCircleIcon, PencilSquareIcon, DocumentTextIcon, ComputerDesktopIcon, Cog6ToothIcon, XMarkIcon, PlayIcon, MicrophoneIcon, ShoppingBagIcon } from '@heroicons/react/24/outline';
+import { ChatBubbleLeftRightIcon, ClockIcon, PhoneIcon, UserGroupIcon, PlusIcon, BellIcon, ChevronDownIcon, UserCircleIcon, PencilSquareIcon, DocumentTextIcon, ComputerDesktopIcon, Cog6ToothIcon, XMarkIcon, PlayIcon, MicrophoneIcon, ShoppingBagIcon, GlobeAltIcon, BriefcaseIcon } from '@heroicons/react/24/outline';
 import { GlobalSearchBar } from './GlobalSearchBar';
 
 const accountActions = [
@@ -146,22 +146,35 @@ export const MobileBottomNavigation = ({
     totalUnreadMessages,
     setShowArchive,
     onOpenShopping,
+    onOpenBrowser,
+    onOpenLocalMarket,
 }) => {
     const tabs = [
         { id: 'chats', label: 'Chats', Icon: ChatBubbleLeftRightIcon, badge: totalUnreadMessages },
         { id: 'stories', label: 'Stories', Icon: ClockIcon },
         { id: 'groups', label: 'Groups', Icon: UserGroupIcon },
         { id: 'calls', label: 'Calls', Icon: PhoneIcon },
-        { id: 'shopping', label: 'Shop', Icon: ShoppingBagIcon },
+        { id: 'shopping', label: 'Shop', Icon: ShoppingBagIcon, action: onOpenShopping },
+        ...(onOpenBrowser ? [{ id: 'browser', label: 'Browser', Icon: GlobeAltIcon, action: onOpenBrowser }] : []),
+        ...(onOpenLocalMarket ? [{ id: 'marketplace', label: 'Market', Icon: BriefcaseIcon, action: onOpenLocalMarket }] : []),
     ];
     return (
-        <nav className="reddit-mobile-nav md:hidden grid grid-cols-5 border-t px-1 pb-[max(6px,env(safe-area-inset-bottom))] pt-1">
+        <nav aria-label="Mobile navigation" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }} className="reddit-mobile-nav md:hidden grid border-t px-1 pb-[max(6px,env(safe-area-inset-bottom))] pt-1">
             {tabs.map(({ Icon, ...tab }) => (
                 <button
                     key={tab.id}
                     type="button"
                     data-tour-mobile={tab.id}
-                    onClick={() => { if (tab.id === 'shopping') { onOpenShopping?.(); return; } setMobileHomeTab(tab.id); if (setShowArchive) setShowArchive(false); }}
+                    aria-label={tab.id === 'marketplace' ? 'Local Marketplace' : tab.label}
+                    aria-current={mobileHomeTab === tab.id ? 'page' : undefined}
+                    onClick={() => {
+                        if (tab.action || tab.id === 'shopping') {
+                            tab.action?.();
+                            return;
+                        }
+                        setMobileHomeTab(tab.id);
+                        setShowArchive?.(false);
+                    }}
                     className={`relative flex flex-col items-center gap-0.5 rounded-xl py-2 text-[11px] font-semibold transition ${
                         mobileHomeTab === tab.id ? 'reddit-mobile-nav-active' : ''
                     }`}

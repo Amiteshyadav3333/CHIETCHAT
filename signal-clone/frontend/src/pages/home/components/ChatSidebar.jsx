@@ -33,6 +33,8 @@ export const ChatSidebar = ({
     totalUnreadMessages,
     startCallForChat,
     onOpenShopping,
+    onOpenBrowser,
+    onOpenLocalMarket,
     onDeleteSelectedChats,
 }) => {
     return (
@@ -184,6 +186,8 @@ export const ChatSidebar = ({
                 totalUnreadMessages={totalUnreadMessages}
                 setShowArchive={setShowArchive}
                 onOpenShopping={onOpenShopping}
+                onOpenBrowser={onOpenBrowser}
+                onOpenLocalMarket={onOpenLocalMarket}
             />
         </div>
     );

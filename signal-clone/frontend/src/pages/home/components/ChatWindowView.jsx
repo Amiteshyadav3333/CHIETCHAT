@@ -147,8 +147,8 @@ export const ChatWindowView = ({
             <div className="chat-idle-panel hidden min-w-0 flex-1 md:grid">
                 <div className="chat-idle-content">
                     <img src="/ducor-lion-mark.svg" alt="" width="72" height="72" />
-                    <h2>Pick a conversation</h2>
-                    <p>Select a chat or use the plus button to start a new one.</p>
+                    <h2>Welcome to Ducor</h2>
+                    <p>Select a chat or click + to start messaging.</p>
                 </div>
             </div>
         );

@@ -85,7 +85,7 @@ export const ChatSidebar = ({
                         aria-label="Search chats"
                         value={sidebarSearchQuery}
                         onChange={(event) => setSidebarSearchQuery(event.target.value)}
-                        placeholder="Search chats"
+                        placeholder="Search or start new chat..."
                     />
                     {sidebarSearchQuery && (
                         <button type="button" onClick={() => setSidebarSearchQuery('')} aria-label="Clear chat search">
@@ -123,7 +123,6 @@ export const ChatSidebar = ({
                 />
             ) : isMobile && mobileHomeTab === 'calls' ? (
                 <ContactList
-                    searchActive={Boolean(sidebarSearchQuery.trim())}
                     chats={filteredChats}
                     activeChat={activeChat}
                     onSelectChat={setActiveChat}
@@ -150,7 +149,6 @@ export const ChatSidebar = ({
                 />
             ) : (
                 <ContactList
-                    searchActive={Boolean(sidebarSearchQuery.trim())}
                     chats={isMobile && mobileHomeTab === 'groups' ? filteredChats.filter(chat => chat.isGroup) : filteredChats}
                     activeChat={activeChat}
                     onSelectChat={setActiveChat}

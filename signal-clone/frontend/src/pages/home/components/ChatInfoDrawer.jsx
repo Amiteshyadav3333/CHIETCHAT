@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import TelegramGroupInfo from '../../../components/TelegramGroupInfo';
 import AvatarZoom from '../../../components/AvatarZoom';
 import ChatPreferences from '../../../components/ChatPreferences';
-import { XMarkIcon, TrashIcon, NoSymbolIcon } from '@heroicons/react/24/outline';
+import { XMarkIcon, TrashIcon, NoSymbolIcon, PhoneIcon } from '@heroicons/react/24/outline';
 
 export const ChatInfoDrawer = ({
     showInfoPanel,
@@ -46,6 +46,18 @@ export const ChatInfoDrawer = ({
 }) => {
     const [savingLastSeen, setSavingLastSeen] = useState(false);
     const [lastSeenError, setLastSeenError] = useState('');
+    const closeButton = useRef(null);
+    const contactOpen = Boolean(showInfoPanel && visibleActiveChat && !visibleActiveChat.isGroup);
+
+    useEffect(() => {
+        if (!contactOpen) return;
+        const previousFocus = document.activeElement;
+        closeButton.current?.focus();
+        return () => {
+            if (previousFocus?.isConnected) previousFocus.focus();
+        };
+    }, [contactOpen]);
+
 
     if (!showInfoPanel || !visibleActiveChat) return null;
 
@@ -96,32 +108,43 @@ export const ChatInfoDrawer = ({
     };
 
     return (
-        <div className="absolute inset-0 z-40 bg-black/70 flex justify-end" onClick={() => setShowInfoPanel(false)}>
-            <div className="w-80 bg-[#111b21] h-full flex flex-col shadow-2xl animate-slide-left" onClick={e => e.stopPropagation()}>
-                <div className="flex items-center gap-3 p-4 border-b border-gray-800">
-                    <button onClick={() => setShowInfoPanel(false)} className="text-gray-400 hover:text-white">
-                        <XMarkIcon className="w-6 h-6" />
+        <div className="contact-drawer-overlay absolute inset-0 z-40 flex justify-end" onClick={() => setShowInfoPanel(false)}>
+            <div
+                role="dialog"
+                aria-labelledby="contact-info-title"
+                className="contact-drawer animate-slide-left"
+                onClick={event => event.stopPropagation()}
+                onKeyDown={event => {
+                    if (event.key === 'Escape' && !event.defaultPrevented) {
+                        event.stopPropagation();
+                        setShowInfoPanel(false);
+                    }
+                }}
+            >
+                <header className="contact-drawer-header">
+                    <h2 id="contact-info-title">Contact Info</h2>
+                    <button ref={closeButton} type="button" onClick={() => setShowInfoPanel(false)} aria-label="Close Contact Info">
+                        <XMarkIcon aria-hidden="true" className="h-5 w-5" />
                     </button>
-                    <h2 className="text-white font-bold text-lg">Contact Info</h2>
-                </div>
-                <div className="flex flex-col items-center py-6 gap-2 border-b border-gray-800">
-                    <AvatarZoom
-                        src={visibleActiveChat.avatar || other?.avatar}
-                        name={visibleActiveChat.name || other?.username}
-                        size="w-24 h-24"
-                        className="border-2 border-gray-700"
-                    />
-                    <h3 className="text-white font-bold text-xl">{other?.username || visibleActiveChat.name}</h3>
-                    {other && <p className="text-violet-400 text-sm font-semibold">@{other.platformId || `user_${other.id}`}</p>}
-                    {other?.phone && <p className="text-gray-400 text-sm">📞 {other.phone}</p>}
-                    <p className={`text-xs ${other?.isOnline ? 'text-green-500' : 'text-gray-500'}`}>
-                        {other?.isOnline ? 'Online' : formatLastSeen(other?.lastSeen)}
-                    </p>
-                </div>
-                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3" style={{ scrollbarWidth: 'thin' }}>
-                    <div className="flex flex-col gap-1">
+                </header>
+                <div className="contact-drawer-body">
+                    <div className="contact-drawer-profile">
+                        <AvatarZoom
+                            src={visibleActiveChat.avatar || other?.avatar}
+                            name={visibleActiveChat.name || other?.username}
+                            size="w-24 h-24"
+                            className="contact-drawer-avatar"
+                        />
+                        <h3 className="contact-drawer-name">{other?.username || visibleActiveChat.name}</h3>
+                        {other && <p className="contact-drawer-handle">@{other.platformId || `user_${other.id}`}</p>}
+                        {other?.phone && <p className="contact-drawer-phone"><PhoneIcon aria-hidden="true" className="h-4 w-4" />{other.phone}</p>}
+                        <p className={`contact-drawer-presence ${other?.isOnline ? 'contact-drawer-online' : ''}`}>
+                            {other?.isOnline ? 'Online' : formatLastSeen(other?.lastSeen)}
+                        </p>
+                    </div>
+                    <div className="contact-drawer-sections">
                         {other && (
-                            <section className="mb-2 rounded-xl border border-sky-500/20 bg-sky-500/5 p-3" aria-label="Last seen sharing">
+                            <section className="contact-drawer-card" aria-label="Last seen sharing">
                                 <div className="flex items-center justify-between gap-3">
                                     <div className="min-w-0">
                                         <p className="text-sm font-semibold text-white">Last seen visibility</p>
@@ -148,13 +171,13 @@ export const ChatInfoDrawer = ({
                             </section>
                         )}
                         {other && (
-                            <div className="mb-2 rounded-xl border border-violet-500/20 bg-violet-500/5 p-3">
+                            <div className="contact-drawer-card">
                                 <div className="flex items-center gap-3">
                                     <AvatarZoom
                                         src={visibleActiveChat.myAvatarForContact || user?.avatar}
                                         name="Your DP for this contact"
                                         size="w-12 h-12"
-                                        className="border-2 border-violet-400"
+                                        className="border border-slate-600"
                                     />
                                     <div className="min-w-0 flex-1">
                                         <p className="text-sm font-semibold text-white">Your DP for {other.username}</p>
@@ -164,11 +187,11 @@ export const ChatInfoDrawer = ({
                                     </div>
                                 </div>
                                 <div className="mt-3 flex gap-2">
-                                    <button onClick={() => contactDpInputRef.current?.click()} className="flex-1 rounded-lg bg-violet-600 px-3 py-2 text-xs font-semibold text-white hover:bg-violet-500">
+                                    <button onClick={() => contactDpInputRef.current?.click()} className="contact-drawer-profile-action">
                                         {visibleActiveChat.hasCustomAvatarForContact ? 'Change special DP' : 'Set special DP'}
                                     </button>
                                     {visibleActiveChat.hasCustomAvatarForContact && (
-                                        <button onClick={() => resetContactDp(other.id)} className="rounded-lg border border-gray-700 px-3 py-2 text-xs font-semibold text-gray-300 hover:bg-white/5">
+                                        <button onClick={() => resetContactDp(other.id)} className="contact-drawer-reset-action">
                                             Use default
                                         </button>
                                     )}
@@ -177,7 +200,7 @@ export const ChatInfoDrawer = ({
                             </div>
                         )}
                         {contactBusinessInfo?.business?.businessName && (
-                            <div className="mb-2 rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3">
+                            <div className="contact-drawer-card">
                                 <div className="flex items-center justify-between gap-2">
                                     <p className="font-semibold text-white">{contactBusinessInfo.business.businessName}</p>
                                     <span className="rounded-full bg-emerald-500/15 px-2 py-1 text-[9px] font-bold uppercase text-emerald-300">Business</span>
@@ -222,31 +245,34 @@ export const ChatInfoDrawer = ({
                             token={token}
                             onUserUpdated={onUserUpdated}
                         />
-                        {other && (
+                        <div className="contact-drawer-actions">
+                            {other && (
+                                <button
+                                    type="button"
+                                    onClick={() => isBlocked ? handleUnblockUser(other.id) : handleBlockUser(other.id)}
+                                    className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-colors ${isBlocked ? 'text-green-400 hover:bg-green-500/10' : 'text-red-400 hover:bg-red-500/10'}`}
+                                >
+                                    <NoSymbolIcon className="w-5 h-5" />
+                                    {isBlocked ? `Unblock ${other.username}` : `Block ${other.username}`}
+                                </button>
+                            )}
+                            {other && (
+                                <button
+                                    onClick={() => alert(`Report submitted for ${other.username}. Our moderation team will review this chat.`)}
+                                    className="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-yellow-400 hover:bg-yellow-500/10 transition-colors"
+                                >
+                                    <NoSymbolIcon className="w-5 h-5" />
+                                    Report User
+                                </button>
+                            )}
                             <button
-                                onClick={() => isBlocked ? handleUnblockUser(other.id) : handleBlockUser(other.id)}
-                                className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-colors ${isBlocked ? 'text-green-400 hover:bg-green-500/10' : 'text-red-400 hover:bg-red-500/10'}`}
+                                onClick={() => { setShowInfoPanel(false); handleDeleteChat(visibleActiveChat.id); }}
+                                className="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-red-400 hover:bg-red-500/10 transition-colors"
                             >
-                                <NoSymbolIcon className="w-5 h-5" />
-                                {isBlocked ? `Unblock ${other.username}` : `Block ${other.username}`}
+                                <TrashIcon className="w-5 h-5" />
+                                Delete Chat
                             </button>
-                        )}
-                        {other && (
-                            <button
-                                onClick={() => alert(`Report submitted for ${other.username}. Our moderation team will review this chat.`)}
-                                className="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-yellow-400 hover:bg-yellow-500/10 transition-colors"
-                            >
-                                <NoSymbolIcon className="w-5 h-5" />
-                                Report User
-                            </button>
-                        )}
-                        <button
-                            onClick={() => { setShowInfoPanel(false); handleDeleteChat(visibleActiveChat.id); }}
-                            className="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-red-400 hover:bg-red-500/10 transition-colors"
-                        >
-                            <TrashIcon className="w-5 h-5" />
-                            Delete Chat
-                        </button>
+                        </div>
                     </div>
                 </div>
             </div>

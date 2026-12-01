@@ -1,18 +1,18 @@
 import React, { useState } from 'react';
-import { ChatBubbleLeftRightIcon, PhoneIcon, VideoCameraIcon } from '@heroicons/react/24/outline';
+import { PhoneIcon, VideoCameraIcon } from '@heroicons/react/24/outline';
 import AvatarZoom from './AvatarZoom';
 
 const ContactList = ({
     chats, activeChat, onSelectChat, loading, nicknames = {}, mutedChats = [],
     pinnedChats = [], storyUserIds = [], currentUserId, callsMode = false,
-    onVoiceCall, onVideoCall, onDeleteSelected, searchActive = false
+    onVoiceCall, onVideoCall, onDeleteSelected
 }) => {
     const [selectionMode, setSelectionMode] = useState(false);
     const [selectedIds, setSelectedIds] = useState([]);
     if (loading) {
         return (
             <div role="status" className="flex flex-1 items-center justify-center text-sm text-slate-400">
-                Loading chats…
+                Loading chats...
             </div>
         );
     }
@@ -20,7 +20,7 @@ const ContactList = ({
     const getLastMsgPreview = (chat) => {
         const c = chat.lastMessage?.content || '';
         const t = chat.lastMessage?.type;
-        if (!c) return 'No messages yet';
+        if (!c) return 'Tap to open chat';
         if (t === 'image') return '📷 Photo';
         if (t === 'video') return '🎥 Video';
         if (t === 'audio') return '🎵 Voice message';
@@ -37,17 +37,9 @@ const ContactList = ({
     return (
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
             {!callsMode && chats.length > 0 && <div className="chat-list-toolbar">
-                <span>{selectionMode ? `${selectedIds.length} selected` : 'Conversations'}</span>
                 <button type="button" onClick={() => { setSelectionMode(value => !value); setSelectedIds([]); }} className="chat-list-select">{selectionMode ? 'Cancel selection' : 'Select chats'}</button>
                 {selectionMode && <button type="button" disabled={!selectedIds.length} onClick={() => { onDeleteSelected?.(selectedIds); setSelectionMode(false); setSelectedIds([]); }} className="rounded-lg bg-red-500/15 px-3 py-1.5 text-xs font-bold text-red-200 disabled:opacity-40">Delete {selectedIds.length || ''}</button>}
             </div>}
-            {chats.length === 0 && (
-                <div className="chat-list-empty">
-                    <ChatBubbleLeftRightIcon aria-hidden="true" className="h-6 w-6" />
-                    <p>{searchActive ? 'No matching chats' : 'No conversations yet'}</p>
-                    {searchActive && <span>Try searching for a different name.</span>}
-                </div>
-            )}
             {chats.map(chat => {
                 const isLockedPlaceholder = Boolean(chat.isLockedPlaceholder);
                 const displayName = isLockedPlaceholder ? 'Locked chat' : nicknames[chat.id] || chat.name;
@@ -102,7 +94,7 @@ const ContactList = ({
                             {isLockedPlaceholder ? (
                                 <p className="mt-0.5 truncate text-xs text-emerald-300">🔒 Enter PIN to view this conversation</p>
                             ) : callsMode ? (
-                                <p className="mt-0.5 truncate text-xs text-slate-400">Voice and video calls</p>
+                                <p className="mt-0.5 truncate text-xs text-slate-400">Tap a button to start a call</p>
                             ) : (
                                 <p className={`text-xs truncate mt-0.5 ${unreadCount ? 'font-semibold text-gray-100' : 'text-gray-400'}`}>
                                     {getLastMsgPreview(chat)}

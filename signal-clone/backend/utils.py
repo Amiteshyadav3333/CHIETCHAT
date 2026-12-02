@@ -18,6 +18,7 @@ from models import (
     BusinessProfile, SellerAccount, SellerVerificationDocument, SellerVerificationAudit,
     BusinessAutomation, BusinessProfileView, BusinessAutoReplyLog, CatalogProduct,
     ShopSchedule, ShopDeliveryOption, MarketplaceOrder, MarketplaceOrderLine,
+    CallLink, CallLinkSeat, CallLinkSignal,
     LocalListing, LocalListingDocument, LocalBooking, LocalReviewAudit, LocalListingVisit,
     SocialPostView, SocialProfileVisit,
     AffiliateProductTag, AffiliateCommission, PaymentOrder, PremiumSubscription, ChatParticipant, MessageDeletion,
@@ -303,7 +304,7 @@ def add_missing_columns(inspector, table_name, columns):
 # Bump this marker whenever models gain columns or tables. Production runs
 # ensure_database_schema() in the pre-deploy step and skips versions it has
 # already applied.
-SCHEMA_VERSION = '20261202_49_marketplace_profiles_and_social_views'
+SCHEMA_VERSION = '20261202_50_guest_call_links'
 
 def ensure_runtime_compat_schema():
     """Repair columns required by the currently deployed models.
@@ -329,7 +330,8 @@ def ensure_runtime_compat_schema():
                     AffiliateProductTag.__table__, MarketplaceOrder.__table__,
                     MarketplaceOrderLine.__table__,
                     LocalListing.__table__, LocalListingDocument.__table__,
-                    LocalBooking.__table__, LocalReviewAudit.__table__, AffiliateCommission.__table__,
+                    LocalBooking.__table__, LocalReviewAudit.__table__, CallLink.__table__,
+                    CallLinkSeat.__table__, CallLinkSignal.__table__, AffiliateCommission.__table__,
                     PaymentOrder.__table__, PremiumSubscription.__table__, ChatParticipant.__table__, MessageDeletion.__table__],
             checkfirst=True,
         )

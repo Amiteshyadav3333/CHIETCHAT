@@ -58,6 +58,7 @@ from routes.business_bp import business_bp
 from routes.local_market_bp import local_market_bp, local_review_bp
 from routes.payments_bp import payments_bp
 from routes.calls_bp import calls_bp
+from routes.call_links_bp import call_links_bp
 from routes.saskat_bp import saskat_bp
 from routes.admin_bp import admin_bp
 from routes.collaboration_bp import collaboration_bp
@@ -124,6 +125,8 @@ _sensitive_limits = {
     '/api/business/automation/claim': (30, 60),
     '/api/business/shop-chat': (12, 60),
     '/api/business/local/search': (30, 60),
+    '/api/call-links': (16, 60),
+    '/api/call-links/join': (30, 60),
     '/api/business/local/write': (20, 60),
     '/api/business/seller': (10, 60 * 60),
     '/api/business/seller/documents': (12, 60 * 60),
@@ -151,6 +154,8 @@ _token_scoped_rate_paths = {
 }
 
 def canonical_sensitive_path():
+    if request.method == 'POST' and re.fullmatch(r'/api/call-links/[a-f0-9]{32}/(?:join|host)', request.path):
+        return '/api/call-links/join'
     if request.method == 'POST' and request.path.startswith('/api/business/local/') and request.path != '/api/business/local/search':
         return '/api/business/local/write'
     if request.method == 'POST' and re.fullmatch(r'/api/marketplace/guest-orders/\d+/checkout', request.path):
@@ -266,7 +271,7 @@ def add_runtime_headers(response):
     response.headers['Permissions-Policy'] = 'camera=(self), microphone=(self), geolocation=(self)'
     response.headers['X-Frame-Options'] = 'DENY'
     response.headers['Cross-Origin-Opener-Policy'] = 'same-origin-allow-popups'
-    if request.path.startswith(('/api/auth/', '/api/account', '/api/payments/', '/api/business/local/', '/api/admin/local/')) or request.headers.get('Authorization'):
+    if request.path.startswith(('/api/auth/', '/api/account', '/api/payments/', '/api/business/local/', '/api/admin/local/', '/api/call-links')) or request.headers.get('Authorization'):
         response.headers['Cache-Control'] = 'no-store'
     if app.config.get('IS_PRODUCTION') and response.status_code >= 500 and not request.path.startswith('/health/'):
         response.set_data(json.dumps({
@@ -368,6 +373,7 @@ app.register_blueprint(local_market_bp)
 app.register_blueprint(local_review_bp)
 app.register_blueprint(payments_bp)
 app.register_blueprint(calls_bp)
+app.register_blueprint(call_links_bp)
 app.register_blueprint(saskat_bp)
 app.register_blueprint(admin_bp)
 app.register_blueprint(collaboration_bp)

@@ -1,3 +1,4 @@
+import CallLinkCreator from '../features/calls/CallLinkCreator';
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import {
@@ -31,7 +32,7 @@ import { getRazorpayUpiCheckoutConfig, getRazorpayUpiPrefill } from '../utils/ra
 import { getPremiumTier, getPremiumTierForPlan } from '../utils/premiumAccess';
 
 const TITLES = {
-    settings: 'Settings', profile: 'Profile', account: 'Account', privacy: 'Privacy',
+    'call-links': 'Call Links', settings: 'Settings', profile: 'Profile', account: 'Account', privacy: 'Privacy',
     chats: 'Chats', notifications: 'Notifications', storage: 'Storage and data',
     business: 'Business tools', help: 'Help center', password: 'Change password',
     delete: 'Delete account', activity: 'Your Activity', sessions: 'Active Sessions',
@@ -876,6 +877,7 @@ const SettingsModal = ({ user, token, onClose, onLogout, onUserUpdate, theme, wa
                                 <SettingsRow icon={<KeyIcon />} title="Account" onClick={() => go('account')} />
                                 <SettingsRow icon={<LockClosedIcon />} title="Privacy" onClick={() => go('privacy')} />
                                 <SettingsRow icon={<ChatBubbleBottomCenterTextIcon />} title="Chats" onClick={() => go('chats')} />
+                                <SettingsRow icon={<ChatBubbleBottomCenterTextIcon />} title="Call Links" onClick={() => go('call-links')} />
                                 <SettingsRow icon={<FilmIcon />} title="Reels" onClick={() => go('reels')} />
                                 <SettingsRow icon={<UserCircleIcon />} title="Social" onClick={() => go('social')} />
                                 <SettingsRow icon={<BellIcon />} title="Notifications" onClick={() => go('notifications')} />
@@ -909,9 +911,11 @@ const SettingsModal = ({ user, token, onClose, onLogout, onUserUpdate, theme, wa
                         </>
                     )}
 
+                    {screen === 'call-links' && <div className="mx-5"><CallLinkCreator token={token} /></div>}
                     {screen === 'profile' && (
                         <SettingsForm onSubmit={submitProfile}>
                             <Hero icon={<UserCircleIcon />} title="Edit your profile" text="Keep your public profile accurate and professional." />
+                            <button type="button" className="w-full rounded-lg bg-white/10 px-4 py-3 text-left text-sm font-semibold" onClick={() => go('call-links')}>Call Links</button>
                             <AvatarCreator token={token} onCreated={updated => { onUserUpdate?.(updated); setMessage({ type: 'success', text: 'Your new avatar is live.' }); }} />
                             <Field label="Username" value={profile.username} onChange={value => setProfile({ ...profile, username: value })} required />
                             <div>

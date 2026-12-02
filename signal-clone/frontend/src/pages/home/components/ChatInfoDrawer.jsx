@@ -1,3 +1,4 @@
+import CallLinkCreator from '../../../features/calls/CallLinkCreator';
 import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import TelegramGroupInfo from '../../../components/TelegramGroupInfo';
@@ -42,6 +43,7 @@ export const ChatInfoDrawer = ({
     contactDpInputRef,
     handleContactDpChange,
     resetContactDp,
+    sendCallLink,
     formatLastSeen,
 }) => {
     const [savingLastSeen, setSavingLastSeen] = useState(false);
@@ -219,7 +221,11 @@ export const ChatInfoDrawer = ({
                                         <input ref={contactDpInputRef} type="file" accept="image/*" className="hidden" onChange={event => handleContactDpChange(event, other.id)} />
                                     </div>
                                 )}
-                                <ChatPreferences
+                                <details className="rounded-xl border border-white/10 bg-white/5 p-3 text-white">
+                            <summary className="cursor-pointer px-1 py-1 text-sm font-semibold">Call Links</summary>
+                            <div className="mt-3"><CallLinkCreator token={token} onSend={sendCallLink} /></div>
+                        </details>
+                        <ChatPreferences
                                     wallpaper={wallpaper}
                                     onWallpaperChange={setWallpaper}
                                     customWallpaper={customWallpaper}

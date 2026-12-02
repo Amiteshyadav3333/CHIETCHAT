@@ -1,3 +1,4 @@
+import CallLinkCreator from '../features/calls/CallLinkCreator';
 import React, { useContext, useEffect, useRef, useState, useCallback } from 'react';
 import axios from 'axios';
 import { AuthContext } from '../context/AuthContext';
@@ -947,6 +948,10 @@ const UserProfileView = ({ userId, currentUser, token, updateUser, onBack, onOpe
                         )}
                     </div>
 
+                    {isOwnProfile && !editMode && <details className="my-3 rounded-xl border border-white/10 p-3 text-white">
+                        <summary className="cursor-pointer text-sm font-semibold">Call Links</summary>
+                        <div className="mt-3"><CallLinkCreator token={token} /></div>
+                    </details>}
                     {editMode ? (
                         <div style={{ marginBottom: 12 }}>
                             <input value={editForm.username} onChange={e => setEditForm(p => ({ ...p, username: e.target.value }))} placeholder="Display name"

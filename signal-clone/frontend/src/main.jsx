@@ -4,6 +4,7 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation } from './utils/cli
 import { AuthProvider, AuthContext } from './context/AuthContext';
 import { SocketProvider } from './context/SocketContext';
 import { RecoveryCodePromptProvider } from './context/RecoveryCodePromptContext';
+const GuestCallPage = React.lazy(() => import('./features/calls/GuestCallPage'));
 const Login = React.lazy(() => import('./pages/Login'));
 const ResetPassword = React.lazy(() => import('./pages/ResetPassword'));
 const Home = React.lazy(() => import('./pages/Home'));
@@ -107,7 +108,17 @@ const SplashScreen = () => {
     );
 };
 
-ReactDOM.createRoot(document.getElementById('root')).render(
+const isCallLink = /^\/call-link(?:\/|$)/.test(window.location.pathname);
+ReactDOM.createRoot(document.getElementById('root')).render(isCallLink ? (
+    <BrowserRouter>
+        <React.Suspense fallback={<SplashScreen />}>
+            <Routes>
+                <Route path="/call-link/:roomId" element={<GuestCallPage />} />
+                <Route path="*" element={<GuestCallPage />} />
+            </Routes>
+        </React.Suspense>
+    </BrowserRouter>
+) : (
     <React.StrictMode>
         <SplashScreen />
         <BrowserRouter>
@@ -163,5 +174,5 @@ ReactDOM.createRoot(document.getElementById('root')).render(
                 </RecoveryCodePromptProvider>
             </AuthProvider>
         </BrowserRouter>
-    </React.StrictMode>,
-)
+    </React.StrictMode>
+));

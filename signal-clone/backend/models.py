@@ -894,3 +894,32 @@ class LocalReviewAudit(db.Model):
     action = db.Column(db.String(16), nullable=False)
     document_kind = db.Column(db.String(24))
     created_at = db.Column(db.DateTime, nullable=False, default=utc_now)
+
+
+class CallLink(db.Model):
+    id = db.Column(db.String(32), primary_key=True)
+    owner_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), nullable=False, index=True)
+    invite_hash = db.Column(db.String(64), nullable=False)
+    kind = db.Column(db.String(8), nullable=False)
+    expires = db.Column(db.Integer, nullable=False, index=True)
+    ended = db.Column(db.Boolean, nullable=False, default=False)
+    revision = db.Column(db.Integer, nullable=False, default=0)
+
+
+class CallLinkSeat(db.Model):
+    id = db.Column(db.String(32), primary_key=True)
+    room_id = db.Column(db.String(32), db.ForeignKey('call_link.id', ondelete='CASCADE'), nullable=False, index=True)
+    secret_hash = db.Column(db.String(64), nullable=False)
+    name = db.Column(db.String(60), nullable=False)
+    host = db.Column(db.Boolean, nullable=False, default=False)
+    status = db.Column(db.String(12), nullable=False)
+    seen = db.Column(db.Integer, nullable=False)
+
+
+class CallLinkSignal(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    room_id = db.Column(db.String(32), db.ForeignKey('call_link.id', ondelete='CASCADE'), nullable=False, index=True)
+    source = db.Column(db.String(32), nullable=False)
+    target = db.Column(db.String(32), nullable=False, index=True)
+    payload = db.Column(db.JSON, nullable=False)
+    created = db.Column(db.Integer, nullable=False)

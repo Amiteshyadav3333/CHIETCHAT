@@ -2545,6 +2545,7 @@ export const Home = () => {
                 contactDpInputRef={contactDpInputRef}
                 handleContactDpChange={handleContactDpChange}
                 resetContactDp={resetContactDp}
+                sendCallLink={handleSendMessage}
                 formatLastSeen={formatLastSeen}
             />
 

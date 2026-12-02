@@ -73,7 +73,7 @@ const FullscreenMediaModal = ({ src, type, onClose, onPlayback, referenceSrc = n
         <Portal>
             <div style={{ position: 'fixed', inset: 0, zIndex: 99999 }}>
                 {mediaKind === 'video'
-                    ? <VideoViewer src={safeSrc} onClose={onClose} onDownload={handleDownload} />
+                    ? <VideoViewer src={safeSrc} onClose={onClose} onDownload={handleDownload} onPlayback={onPlayback} />
                     : mediaKind === 'audio'
                         ? <AudioViewer src={safeSrc} initialTime={initialTime} onClose={onClose} onDownload={handleDownload} />
                         : <ImageViewer src={safeSrc} referenceSrc={safeReferenceSrc} onClose={onClose} onDownload={handleDownload} />
@@ -257,7 +257,7 @@ const ImageViewer = ({ src, referenceSrc, onClose, onDownload }) => {
 /* ═══════════════════════════════════════════════════════════════
    VIDEO VIEWER — WhatsApp / Instagram reels style player
    ═══════════════════════════════════════════════════════════════ */
-const VideoViewer = ({ src, onClose, onDownload }) => {
+const VideoViewer = ({ src, onClose, onDownload, onPlayback }) => {
     const videoRef = useRef(null);
     const progressRef = useRef(null);
     const hideTimer = useRef(null);

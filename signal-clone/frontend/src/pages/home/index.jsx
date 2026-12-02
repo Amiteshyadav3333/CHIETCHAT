@@ -2556,6 +2556,7 @@ export const Home = () => {
                 handleContactDpChange={handleContactDpChange}
                 resetContactDp={resetContactDp}
                 formatLastSeen={formatLastSeen}
+                startCall={calls.startCall}
             />
 
             {/* Calls Overlay */}

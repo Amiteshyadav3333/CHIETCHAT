@@ -216,9 +216,9 @@ export const ChatWindowView = ({
             })()}
 
             {/* Chat Header */}
-            <div className="h-16 bg-signal-bg border-b border-gray-800 flex items-center justify-between px-4">
-                <div className="flex items-center gap-3 flex-1 min-w-0 cursor-pointer" onClick={openActiveChatInfo}>
-                    <button onClick={(e) => { e.stopPropagation(); onCloseChat?.(); }} className="md:hidden p-2 -ml-2">
+            <div className="h-16 shrink-0 bg-signal-bg border-b border-gray-800 flex items-center justify-between gap-1 px-2 sm:px-4">
+                <div className="flex items-center gap-1.5 sm:gap-3 flex-1 min-w-0">
+                    <button type="button" aria-label="Back to chats" onClick={onCloseChat} className="md:hidden shrink-0 p-2">
                         <ArrowLeftIcon className="w-6 h-6 text-gray-300" />
                     </button>
                     <AvatarZoom
@@ -226,19 +226,21 @@ export const ChatWindowView = ({
                         name={visibleActiveChat.name}
                         size="w-10 h-10"
                     />
-                    <div className="min-w-0">
-                        <h3 className="font-bold text-sm md:text-base truncate">{getChatDisplayName(visibleActiveChat)}</h3>
+                    <button type="button" onClick={openActiveChatInfo} aria-haspopup="dialog"
+                        aria-label={visibleActiveChat.isGroup ? 'Group Info' : 'Contact Info'}
+                        className="min-w-0 flex-1 rounded-md px-1 py-2 text-left hover:bg-white/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-signal-accent">
+                        <span className="block font-bold text-sm md:text-base truncate">{getChatDisplayName(visibleActiveChat)}</span>
                         {visibleActiveChat.isGroup ? (
-                            <p className="truncate text-xs text-gray-500">{visibleActiveChat.participants?.length || 0} members</p>
+                            <span className="block truncate text-xs text-gray-400">{visibleActiveChat.participants?.length || 0} members</span>
                         ) : (() => {
                             const other = getOtherParticipant(visibleActiveChat);
-                            return <p className={`truncate text-xs ${other?.isOnline ? 'text-emerald-400' : 'text-gray-500'}`}>
+                            return <span className={`block truncate text-xs ${other?.isOnline ? 'text-emerald-400' : 'text-gray-500'}`}>
                                 {other?.isOnline ? 'Online' : formatLastSeen(other?.lastSeen)}
-                            </p>;
+                            </span>;
                         })()}
-                    </div>
+                    </button>
                 </div>
-                <div className="flex gap-3 text-signal-accent items-center relative">
+                <div className="chat-header-actions flex shrink-0 items-center gap-0.5 sm:gap-2 text-signal-accent relative">
                     {visibleActiveChat.isGroup && (
                         <button
                             onClick={() => setShowCollaborationHub(true)}
@@ -248,11 +250,11 @@ export const ChatWindowView = ({
                             <ClipboardDocumentCheckIcon className="w-5 h-5" />
                         </button>
                     )}
-                    <button onClick={() => setShowMessageSearch(v => !v)} title="Search messages"><MagnifyingGlassIcon className="w-6 h-6" /></button>
-                    <button onClick={() => startCall('voice')} title="Voice Call"><PhoneIcon className="w-6 h-6" /></button>
-                    <button onClick={() => startCall('video')} title="Video Call"><VideoCameraIcon className="w-6 h-6" /></button>
+                    <button onClick={() => setShowMessageSearch(v => !v)} type="button" aria-label="Search messages" title="Search messages"><MagnifyingGlassIcon className="w-6 h-6" /></button>
+                    <button onClick={() => startCall('voice')} type="button" aria-label="Voice Call" title="Voice Call"><PhoneIcon className="w-6 h-6" /></button>
+                    <button onClick={() => startCall('video')} type="button" aria-label="Video Call" title="Video Call"><VideoCameraIcon className="w-6 h-6" /></button>
                     <div className="relative" ref={topDropdownRef}>
-                        <button onClick={() => { setShowTopDropdown(v => !v); setShowTopReactions(false); }} className="text-gray-400 hover:text-white">
+                        <button onClick={() => { setShowTopDropdown(v => !v); setShowTopReactions(false); }} type="button" aria-label="Chat actions" aria-expanded={showTopDropdown} className="text-gray-400 hover:text-white">
                             <EllipsisVerticalIcon className="w-6 h-6" />
                         </button>
                         {showTopDropdown && (() => {

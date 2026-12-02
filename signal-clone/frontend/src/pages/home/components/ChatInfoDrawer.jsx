@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
+import './chatInfoDrawer.css';
 import TelegramGroupInfo from '../../../components/TelegramGroupInfo';
 import AvatarZoom from '../../../components/AvatarZoom';
+import ContactSettingRow from '../../../components/ContactSettingRow';
 import ChatPreferences from '../../../components/ChatPreferences';
-import { XMarkIcon, TrashIcon, NoSymbolIcon } from '@heroicons/react/24/outline';
+import { XMarkIcon, TrashIcon, NoSymbolIcon, PhoneIcon, VideoCameraIcon, FlagIcon, Cog6ToothIcon } from '@heroicons/react/24/outline';
 
 export const ChatInfoDrawer = ({
     showInfoPanel,
@@ -43,9 +45,33 @@ export const ChatInfoDrawer = ({
     handleContactDpChange,
     resetContactDp,
     formatLastSeen,
+    startCall,
 }) => {
     const [savingLastSeen, setSavingLastSeen] = useState(false);
     const [lastSeenError, setLastSeenError] = useState('');
+    const closeButton = useRef(null);
+    const [settingsOpen, setSettingsOpen] = useState(false);
+    const [expandedSection, setExpandedSection] = useState(null);
+    const toggleSection = key => setExpandedSection(current => current === key ? null : key);
+    const [report, setReport] = useState(null);
+    const [reportPending, setReportPending] = useState(false);
+    const contactOpen = Boolean(showInfoPanel && visibleActiveChat && !visibleActiveChat.isGroup);
+
+    const contactChatId = contactOpen ? visibleActiveChat.id : null;
+    useEffect(() => {
+        setSettingsOpen(false);
+        setExpandedSection(null);
+    }, [contactChatId]);
+
+    useEffect(() => {
+        if (!contactOpen) return;
+        const previousFocus = document.activeElement;
+        closeButton.current?.focus();
+        return () => {
+            if (previousFocus?.isConnected) previousFocus.focus();
+        };
+    }, [contactOpen]);
+
 
     if (!showInfoPanel || !visibleActiveChat) return null;
 
@@ -70,7 +96,26 @@ export const ChatInfoDrawer = ({
     }
 
     const other = getOtherParticipant(visibleActiveChat);
-    const isBlocked = other && blockedUsers.includes(other.id);
+    const isBlocked = other && blockedUsers.some(id => String(id) === String(other.id));
+    const activeReport = report?.contactId === other?.id ? report : null;
+    const close = () => { setSettingsOpen(false); setExpandedSection(null); setReport(null); setShowInfoPanel(false); };
+
+    async function submitReport(event) {
+        event.preventDefault();
+        const reason = String(new FormData(event.currentTarget).get('reason') || '').trim();
+        if (!reason || reportPending || !other) return;
+        setReportPending(true);
+        try {
+            await axios.post('/api/user/report', { userId: other.id, reason }, {
+                headers: { Authorization: `Bearer ${token}` },
+            });
+            setReport({ contactId: other.id, feedback: 'Report submitted.' });
+        } catch (error) {
+            setReport({ contactId: other.id, open: true, feedback: error.response?.data?.error || 'Could not submit report.' });
+        } finally {
+            setReportPending(false);
+        }
+    }
     const exceptionTokens = String(user?.lastSeenExceptions || '').split(',').map(token => token.trim().toLowerCase().replace(/^@/, '')).filter(Boolean);
     const contactTokens = [other?.id, other?.username, other?.platformId]
         .filter(value => value !== null && value !== undefined && String(value).trim())
@@ -96,157 +141,172 @@ export const ChatInfoDrawer = ({
     };
 
     return (
-        <div className="absolute inset-0 z-40 bg-black/70 flex justify-end" onClick={() => setShowInfoPanel(false)}>
-            <div className="w-80 bg-[#111b21] h-full flex flex-col shadow-2xl animate-slide-left" onClick={e => e.stopPropagation()}>
-                <div className="flex items-center gap-3 p-4 border-b border-gray-800">
-                    <button onClick={() => setShowInfoPanel(false)} className="text-gray-400 hover:text-white">
-                        <XMarkIcon className="w-6 h-6" />
+        <div className="contact-drawer-overlay absolute inset-0 z-40 flex justify-end" onClick={close}>
+            <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="contact-info-title"
+                className="contact-drawer animate-slide-left"
+                onClick={event => event.stopPropagation()}
+                onKeyDown={event => {
+                    if (event.key === 'Escape' && !event.defaultPrevented) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        close();
+                    } else if (event.key === 'Tab') {
+                        const controls = [...event.currentTarget.querySelectorAll('button:not(:disabled), a[href], textarea:not(:disabled), select:not(:disabled), input:not(:disabled)')]
+                            .filter(control => control.getClientRects().length && control.tabIndex >= 0);
+                        const destination = event.shiftKey ? controls.at(-1) : controls[0];
+                        const boundary = event.shiftKey ? controls[0] : controls.at(-1);
+                        if (destination && document.activeElement === boundary) {
+                            event.preventDefault();
+                            destination.focus();
+                        }
+                    }
+                }}
+            >
+                <header className="contact-drawer-header">
+                    <h2 id="contact-info-title">Contact Info</h2>
+                    <button ref={closeButton} type="button" onClick={close} aria-label="Close Contact Info">
+                        <XMarkIcon aria-hidden="true" className="h-5 w-5" />
                     </button>
-                    <h2 className="text-white font-bold text-lg">Contact Info</h2>
-                </div>
-                <div className="flex flex-col items-center py-6 gap-2 border-b border-gray-800">
-                    <AvatarZoom
-                        src={visibleActiveChat.avatar || other?.avatar}
-                        name={visibleActiveChat.name || other?.username}
-                        size="w-24 h-24"
-                        className="border-2 border-gray-700"
-                    />
-                    <h3 className="text-white font-bold text-xl">{other?.username || visibleActiveChat.name}</h3>
-                    {other && <p className="text-violet-400 text-sm font-semibold">@{other.platformId || `user_${other.id}`}</p>}
-                    {other?.phone && <p className="text-gray-400 text-sm">📞 {other.phone}</p>}
-                    <p className={`text-xs ${other?.isOnline ? 'text-green-500' : 'text-gray-500'}`}>
-                        {other?.isOnline ? 'Online' : formatLastSeen(other?.lastSeen)}
-                    </p>
-                </div>
-                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3" style={{ scrollbarWidth: 'thin' }}>
-                    <div className="flex flex-col gap-1">
-                        {other && (
-                            <section className="mb-2 rounded-xl border border-sky-500/20 bg-sky-500/5 p-3" aria-label="Last seen sharing">
-                                <div className="flex items-center justify-between gap-3">
-                                    <div className="min-w-0">
-                                        <p className="text-sm font-semibold text-white">Last seen visibility</p>
-                                        <p className="mt-1 text-[11px] leading-4 text-gray-400">
-                                            {user?.hideLastSeen
-                                                ? `Choose whether ${other.username || 'this contact'} can see your last seen.`
-                                                : 'Your last seen is visible according to your global privacy setting. Hide it in Settings → Privacy to choose exceptions.'}
-                                        </p>
-                                    </div>
-                                    <button
-                                        type="button"
-                                        role="switch"
-                                        aria-label={`Show last seen to ${other.username || 'this contact'}`}
-                                        aria-checked={!user?.hideLastSeen || sharesLastSeenWithContact}
-                                        disabled={!user?.hideLastSeen || savingLastSeen}
-                                        onClick={toggleLastSeenForContact}
-                                        className={`h-7 w-12 shrink-0 rounded-full p-1 transition disabled:cursor-not-allowed disabled:opacity-50 ${!user?.hideLastSeen || sharesLastSeenWithContact ? 'bg-sky-500' : 'bg-gray-700'}`}
-                                    >
-                                        <span className={`block h-5 w-5 rounded-full bg-white transition ${!user?.hideLastSeen || sharesLastSeenWithContact ? 'translate-x-5' : ''}`} />
-                                    </button>
-                                </div>
-                                {savingLastSeen && <p className="mt-2 text-[11px] text-sky-200">Saving…</p>}
-                                {lastSeenError && <p role="alert" className="mt-2 text-[11px] text-red-300">{lastSeenError}</p>}
-                            </section>
-                        )}
-                        {other && (
-                            <div className="mb-2 rounded-xl border border-violet-500/20 bg-violet-500/5 p-3">
-                                <div className="flex items-center gap-3">
-                                    <AvatarZoom
-                                        src={visibleActiveChat.myAvatarForContact || user?.avatar}
-                                        name="Your DP for this contact"
-                                        size="w-12 h-12"
-                                        className="border-2 border-violet-400"
-                                    />
-                                    <div className="min-w-0 flex-1">
-                                        <p className="text-sm font-semibold text-white">Your DP for {other.username}</p>
-                                        <p className="text-[11px] text-gray-400">
-                                            {visibleActiveChat.hasCustomAvatarForContact ? 'Only this contact sees this DP' : 'Using your default profile DP'}
-                                        </p>
-                                    </div>
-                                </div>
-                                <div className="mt-3 flex gap-2">
-                                    <button onClick={() => contactDpInputRef.current?.click()} className="flex-1 rounded-lg bg-violet-600 px-3 py-2 text-xs font-semibold text-white hover:bg-violet-500">
-                                        {visibleActiveChat.hasCustomAvatarForContact ? 'Change special DP' : 'Set special DP'}
-                                    </button>
-                                    {visibleActiveChat.hasCustomAvatarForContact && (
-                                        <button onClick={() => resetContactDp(other.id)} className="rounded-lg border border-gray-700 px-3 py-2 text-xs font-semibold text-gray-300 hover:bg-white/5">
-                                            Use default
-                                        </button>
-                                    )}
-                                </div>
-                                <input ref={contactDpInputRef} type="file" accept="image/*" className="hidden" onChange={event => handleContactDpChange(event, other.id)} />
-                            </div>
-                        )}
-                        {contactBusinessInfo?.business?.businessName && (
-                            <div className="mb-2 rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3">
-                                <div className="flex items-center justify-between gap-2">
-                                    <p className="font-semibold text-white">{contactBusinessInfo.business.businessName}</p>
-                                    <span className="rounded-full bg-emerald-500/15 px-2 py-1 text-[9px] font-bold uppercase text-emerald-300">Business</span>
-                                </div>
-                                <p className="mt-1 text-xs text-emerald-300">{contactBusinessInfo.business.category}</p>
-                                <p className="mt-2 text-xs leading-5 text-gray-400">{contactBusinessInfo.business.description}</p>
-                                {contactBusinessInfo.business.openingHours && <p className="mt-2 text-[11px] text-gray-400">🕘 {contactBusinessInfo.business.openingHours}</p>}
-                                {contactBusinessInfo.business.address && <p className="mt-1 text-[11px] text-gray-400">📍 {contactBusinessInfo.business.address}</p>}
-                                {!!contactBusinessInfo.products?.length && <p className="mt-3 text-[10px] font-bold uppercase tracking-wider text-emerald-400">Catalog ({contactBusinessInfo.products.length})</p>}
-                                <div className="mt-2 space-y-2">
-                                    {contactBusinessInfo.products?.map(product => (
-                                        <div key={product.id} className="flex items-center gap-2 rounded-lg bg-black/20 p-2">
-                                            {product.imageUrl && <img src={product.imageUrl} alt="" className="h-10 w-10 rounded object-cover" />}
-                                            <div className="min-w-0 flex-1">
-                                                <p className="truncate text-xs font-semibold text-white">{product.name}</p>
-                                                <p className="text-[11px] text-emerald-300">₹{Number(product.price).toFixed(2)} · {product.inStock ? 'In stock' : 'Out of stock'}</p>
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                        )}
-                        <ChatPreferences
-                            wallpaper={wallpaper}
-                            onWallpaperChange={setWallpaper}
-                            customWallpaper={customWallpaper}
-                            onCustomWallpaperChange={onCustomWallpaperChange}
-                            onResetWallpaper={onResetWallpaper}
-                            disappearingTtl={disappearingTtl}
-                            onDisappearingChange={updateDisappearingTtl}
-                            chatId={visibleActiveChat.id}
-                            onOpenDraw={() => { setShowInfoPanel(false); setShowChatDraw(true); }}
-                            snapMode={snapMode}
-                            onSnapModeChange={updateSnapMode}
-                            liveNoteEnabled={liveNoteEnabled}
-                            onLiveNoteChange={updateLiveNote}
-                            onRingBell={ringChatBell}
-                            canRingBell={!visibleActiveChat.isGroup}
-                            chatLocked={chatLocked}
-                            onToggleChatLock={!visibleActiveChat.isGroup ? onToggleChatLock : null}
-                            user={user}
-                            token={token}
-                            onUserUpdated={onUserUpdated}
+                </header>
+                <div className="contact-drawer-body">
+                    <div className="contact-drawer-profile">
+                        <AvatarZoom
+                            src={visibleActiveChat.avatar || other?.avatar}
+                            name={visibleActiveChat.name || other?.username}
+                            size="w-24 h-24"
+                            className="contact-drawer-avatar"
                         />
-                        {other && (
-                            <button
-                                onClick={() => isBlocked ? handleUnblockUser(other.id) : handleBlockUser(other.id)}
-                                className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-colors ${isBlocked ? 'text-green-400 hover:bg-green-500/10' : 'text-red-400 hover:bg-red-500/10'}`}
-                            >
-                                <NoSymbolIcon className="w-5 h-5" />
-                                {isBlocked ? `Unblock ${other.username}` : `Block ${other.username}`}
-                            </button>
-                        )}
-                        {other && (
-                            <button
-                                onClick={() => alert(`Report submitted for ${other.username}. Our moderation team will review this chat.`)}
-                                className="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-yellow-400 hover:bg-yellow-500/10 transition-colors"
-                            >
-                                <NoSymbolIcon className="w-5 h-5" />
-                                Report User
-                            </button>
-                        )}
-                        <button
-                            onClick={() => { setShowInfoPanel(false); handleDeleteChat(visibleActiveChat.id); }}
-                            className="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-red-400 hover:bg-red-500/10 transition-colors"
+                        <h3 className="contact-drawer-name">{other?.username || visibleActiveChat.name}</h3>
+                        {other && <p className="contact-drawer-handle">@{other.platformId || `user_${other.id}`}</p>}
+                        {other?.phone && <p className="contact-drawer-phone"><PhoneIcon aria-hidden="true" className="h-4 w-4" />{other.phone}</p>}
+                        <p className={`contact-drawer-presence ${other?.isOnline ? 'contact-drawer-online' : ''}`}>
+                            {other?.isOnline ? 'Online' : formatLastSeen(other?.lastSeen)}
+                        </p>
+                    </div>
+                    <div className="contact-drawer-sections">
+                        <ContactSettingRow
+                            title="Main Settings"
+                            icon={Cog6ToothIcon}
+                            open={settingsOpen}
+                            onClick={() => {
+                                setSettingsOpen(!settingsOpen);
+                                setExpandedSection(null);
+                            }}
                         >
-                            <TrashIcon className="w-5 h-5" />
-                            Delete Chat
-                        </button>
+                            {other && !isBlocked && startCall && (
+                                <div className="contact-drawer-quick-actions">
+                                    <button type="button" onClick={() => { close(); startCall('voice'); }}>
+                                        <PhoneIcon aria-hidden="true" /> Voice Call
+                                    </button>
+                                    <button type="button" onClick={() => { close(); startCall('video'); }}>
+                                        <VideoCameraIcon aria-hidden="true" /> Video Call
+                                    </button>
+                                </div>
+                            )}
+                            {other && (
+                                <ContactSettingRow title="Last seen" open={expandedSection === 'last-seen'} onClick={() => toggleSection('last-seen')}>
+                                    <div className="flex items-center justify-between gap-3">
+                                        <span className="text-sm text-white">{user?.hideLastSeen ? 'Share with this contact' : 'Managed in Privacy settings'}</span>
+                                        <button
+                                            type="button"
+                                            role="switch"
+                                            aria-label={`Show last seen to ${other.username || 'this contact'}`}
+                                            aria-checked={!user?.hideLastSeen || sharesLastSeenWithContact}
+                                            disabled={!user?.hideLastSeen || savingLastSeen}
+                                            onClick={toggleLastSeenForContact}
+                                            className={`h-7 w-12 shrink-0 rounded-full p-1 transition disabled:cursor-not-allowed disabled:opacity-50 ${!user?.hideLastSeen || sharesLastSeenWithContact ? 'bg-sky-500' : 'bg-gray-700'}`}
+                                        >
+                                            <span className={`block h-5 w-5 rounded-full bg-white transition ${!user?.hideLastSeen || sharesLastSeenWithContact ? 'translate-x-5' : ''}`} />
+                                        </button>
+                                    </div>
+                                    {savingLastSeen && <p className="mt-2 text-[11px] text-sky-200">Saving…</p>}
+                                    {lastSeenError && <p role="alert" className="mt-2 text-[11px] text-red-300">{lastSeenError}</p>}
+                                </ContactSettingRow>
+                            )}
+                            {other && (
+                                <ContactSettingRow title="Contact profile photo" open={expandedSection === 'photo'} onClick={() => toggleSection('photo')}>
+                                    <div className="flex items-center gap-3">
+                                        <AvatarZoom
+                                            src={visibleActiveChat.myAvatarForContact || user?.avatar}
+                                            name="Your DP for this contact"
+                                            size="w-12 h-12"
+                                            className="border border-slate-600"
+                                        />
+                                    </div>
+                                    <div className="mt-3 flex gap-2">
+                                        <button onClick={() => contactDpInputRef.current?.click()} className="contact-drawer-profile-action">
+                                            {visibleActiveChat.hasCustomAvatarForContact ? 'Change photo' : 'Set photo'}
+                                        </button>
+                                        {visibleActiveChat.hasCustomAvatarForContact && (
+                                            <button onClick={() => resetContactDp(other.id)} className="contact-drawer-reset-action">
+                                                Use default
+                                            </button>
+                                        )}
+                                    </div>
+                                    <input ref={contactDpInputRef} type="file" accept="image/*" className="hidden" onChange={event => handleContactDpChange(event, other.id)} />
+                                </ContactSettingRow>
+                            )}
+                            {contactBusinessInfo?.business?.businessName && (
+                                <ContactSettingRow title="Business info" open={expandedSection === 'business'} onClick={() => toggleSection('business')}>
+                                    <p className="font-semibold text-white">{contactBusinessInfo.business.businessName}</p>
+                                    <p className="mt-1 text-xs text-emerald-300">{contactBusinessInfo.business.category}</p>
+                                    <p className="mt-2 text-xs leading-5 text-gray-400">{contactBusinessInfo.business.description}</p>
+                                    {contactBusinessInfo.business.openingHours && <p className="mt-2 text-[11px] text-gray-400">🕘 {contactBusinessInfo.business.openingHours}</p>}
+                                    {contactBusinessInfo.business.address && <p className="mt-1 text-[11px] text-gray-400">📍 {contactBusinessInfo.business.address}</p>}
+                                    {!!contactBusinessInfo.products?.length && <p className="mt-3 text-[10px] font-bold uppercase tracking-wider text-emerald-400">Catalog ({contactBusinessInfo.products.length})</p>}
+                                    <div className="mt-2 space-y-2">
+                                        {contactBusinessInfo.products?.map(product => (
+                                            <div key={product.id} className="flex items-center gap-2 rounded-lg bg-black/20 p-2">
+                                                {product.imageUrl && <img src={product.imageUrl} alt="" className="h-10 w-10 rounded object-cover" />}
+                                                <div className="min-w-0 flex-1">
+                                                    <p className="truncate text-xs font-semibold text-white">{product.name}</p>
+                                                    <p className="text-[11px] text-emerald-300">₹{Number(product.price).toFixed(2)} · {product.inStock ? 'In stock' : 'Out of stock'}</p>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </ContactSettingRow>
+                            )}
+                            <ChatPreferences
+                                expandedSection={expandedSection}
+                                toggleSection={toggleSection}
+                                wallpaper={wallpaper}
+                                onWallpaperChange={setWallpaper}
+                                customWallpaper={customWallpaper}
+                                onCustomWallpaperChange={onCustomWallpaperChange}
+                                onResetWallpaper={onResetWallpaper}
+                                disappearingTtl={disappearingTtl}
+                                onDisappearingChange={updateDisappearingTtl}
+                                chatId={visibleActiveChat.id}
+                                onOpenDraw={() => { setShowInfoPanel(false); setShowChatDraw(true); }}
+                                snapMode={snapMode}
+                                onSnapModeChange={updateSnapMode}
+                                liveNoteEnabled={liveNoteEnabled}
+                                onLiveNoteChange={updateLiveNote}
+                                onRingBell={ringChatBell}
+                                canRingBell={!visibleActiveChat.isGroup}
+                                chatLocked={chatLocked}
+                                onToggleChatLock={!visibleActiveChat.isGroup ? onToggleChatLock : null}
+                                user={user}
+                                token={token}
+                                onUserUpdated={onUserUpdated}
+                            />
+                            {other && <ContactSettingRow title={isBlocked ? 'Unblock user' : 'Block user'} icon={NoSymbolIcon}
+                                onClick={() => isBlocked ? handleUnblockUser(other.id) : handleBlockUser(other.id)} />}
+                            {other && <ContactSettingRow title="Report User" icon={FlagIcon} open={expandedSection === 'report'}
+                                onClick={() => toggleSection('report')}>
+                                {(!activeReport?.feedback || activeReport.open) && <form className="contact-drawer-report" onSubmit={submitReport}>
+                                    <label>Reason<textarea name="reason" maxLength={250} required /></label>
+                                    <button type="submit" disabled={reportPending}>{reportPending ? 'Submitting…' : 'Submit report'}</button>
+                                </form>}
+                                {activeReport?.feedback && <p role="status" className="text-sm text-gray-200">{activeReport.feedback}</p>}
+                            </ContactSettingRow>}
+                            <ContactSettingRow title="Delete Chat" icon={TrashIcon}
+                                onClick={() => { close(); handleDeleteChat(visibleActiveChat.id); }} />
+                        </ContactSettingRow>
                     </div>
                 </div>
             </div>

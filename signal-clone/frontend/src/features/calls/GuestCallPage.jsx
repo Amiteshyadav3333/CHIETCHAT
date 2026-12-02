@@ -22,7 +22,7 @@ function Participant({ name, stream, local, video, cameraOff = false }) {
             : !local && <audio ref={element} autoPlay />}
         {(!video || !stream || cameraOff) && <div className="guest-call-avatar" aria-hidden="true">{name.trim().slice(0, 1).toUpperCase()}</div>}
         <span className="guest-call-name">{name}</span>
-        {needsPlay && <button className="absolute right-2 top-2 rounded-lg bg-slate-800 px-2 py-1" onClick={() =>
+        {needsPlay && <button type="button" className="guest-call-play-audio" onClick={() =>
             element.current?.play().then(() => setNeedsPlay(false)).catch(() => {})}>Play audio</button>}
     </article>;
 }
@@ -123,17 +123,24 @@ export default function GuestCallPage() {
         }
     }
 
-    return <main className="guest-call-page">
+    const videoCall = (session?.seat.kind ?? room?.kind) === 'video';
+    const participants = session ? state.participants.filter(person => person.id !== session.seat.id) : [];
+    const waiting = session && !host && state.status === 'waiting';
+    const layout = !session ? 'guest-call-entry' : videoCall ? 'guest-call-video-room' : 'guest-call-audio-room';
+    return <main className={`guest-call-page ${layout}`}>
         <div className="guest-call-layout">
             <header className="guest-call-header">
                 <div className="guest-call-brand"><img src="/ducor-lion-mark.svg" alt="" /> Ducor</div>
-                <h1>{session?.seat.kind === 'voice' ? 'Audio call' : session?.seat.kind === 'video' ? 'Video call' : 'Join call'}</h1>
+                <h1>{room ? (videoCall ? 'Video call' : 'Audio call') : 'Join call'}</h1>
+                {session && !waiting && <span className="guest-call-count">{participants.length + 1} in call</span>}
             </header>
             {(error || (session && state.notice)) && <p role="status" className="guest-call-status">{error || state.notice}</p>}
             {!valid ? <p role="alert">This call link is incomplete or invalid.</p> : !room ?
                 (error ? <button type="button" onClick={() => { setError(''); setAttempt(value => value + 1); }}>Try again</button>
                     : <p role="status">Opening call link…</p>) : !session ?
                 <form onSubmit={join} className="guest-call-join">
+                    <div className="guest-call-entry-icon">{videoCall ? <VideoCameraIcon aria-hidden="true" /> : <MicrophoneIcon aria-hidden="true" />}</div>
+                    <h2>{host ? 'Start your call' : 'Join this call'}</h2>
                     {!host && <label className="grid gap-2">Display name<input autoComplete="off" required maxLength={60} value={name}
                         onChange={event => setName(event.target.value)} className="guest-call-input" /></label>}
                     <p className="text-sm text-slate-300">{host ? 'Admit guests after they request to join.' : 'The host must admit you. You can join without an account.'}</p>
@@ -141,31 +148,33 @@ export default function GuestCallPage() {
                         {busy ? 'Joining…' : host ? 'Start as host' : 'Request to join'}
                     </button>
                 </form> : <>
-                    {!host && state.status === 'waiting' && <p role="status" className="guest-call-status"><SignalIcon aria-hidden="true" /> Waiting for the host to admit you…</p>}
-                    <div className="guest-call-grid">
-                        <Participant name="You" local video={session.seat.kind === 'video'} cameraOff={!camera} stream={session.media} />
-                        {state.participants.filter(person => person.id !== session.seat.id).map(person => <div className="guest-call-person" key={person.id}>
-                            <Participant name={person.name} stream={state.streams[person.id]} video={session.seat.kind === 'video'} />
+                    {waiting && <p role="status" className="guest-call-status"><SignalIcon aria-hidden="true" /> Waiting for the host to admit you…</p>}
+                    <section aria-label="Call participants" className={`guest-call-grid ${participants.length === 1 ? 'guest-call-pair' : ''}`}>
+                        <div className="guest-call-self">
+                            <Participant name="You" local video={videoCall} cameraOff={!camera} stream={session.media} />
+                        </div>
+                        {participants.map(person => <div className="guest-call-person" key={person.id}>
+                            <Participant name={person.name} stream={state.streams[person.id]} video={videoCall} />
                             {host && <button className="guest-call-remove" onClick={() => action('remove', person.id)}>Remove {person.name}</button>}
                         </div>)}
-                    </div>
+                    </section>
                     {!!state.waiting.length && host && <section className="guest-call-lobby">
                         <h2 className="font-bold">Waiting to join</h2>
                         {state.waiting.map(person => <div key={person.id} className="guest-call-lobby-row">
-                            <span className="min-w-0 grow break-all">{person.name}</span>
-                            <button className="rounded-lg bg-emerald-600 px-3 py-2" onClick={() => action('admit', person.id)}>Admit</button>
-                            <button className="rounded-lg bg-white/10 px-3 py-2" onClick={() => action('remove', person.id)}>Decline</button>
+                            <span className="guest-call-request-name">{person.name}</span>
+                            <button className="guest-call-admit" onClick={() => action('admit', person.id)}>Admit</button>
+                            <button className="guest-call-decline" onClick={() => action('remove', person.id)}>Decline</button>
                         </div>)}
                     </section>}
                     <nav aria-label="Call controls" className="guest-call-controls">
-                        <button aria-pressed={muted} onClick={() => {
+                        <button type="button" aria-pressed={muted} onClick={() => {
                             session.media.getAudioTracks().forEach(track => { track.enabled = muted; }); setMuted(!muted);
-                        }}><MicrophoneIcon aria-hidden="true" />{muted ? 'Unmute' : 'Mute'}</button>
-                        {session.media.getVideoTracks().length > 0 && <button aria-pressed={!camera} onClick={() => {
+                        }}><span className={muted ? 'guest-call-control-icon guest-call-mic-off' : 'guest-call-control-icon'}><MicrophoneIcon aria-hidden="true" /></span>{muted ? 'Unmute' : 'Mute'}</button>
+                        {session.media.getVideoTracks().length > 0 && <button type="button" aria-pressed={!camera} onClick={() => {
                             session.media.getVideoTracks().forEach(track => { track.enabled = !camera; }); setCamera(!camera);
-                        }}>{camera ? <VideoCameraIcon aria-hidden="true" /> : <VideoCameraSlashIcon aria-hidden="true" />}{camera ? 'Camera off' : 'Camera on'}</button>}
-                        <button className="guest-call-end" onClick={() => action(host ? 'end' : 'leave')}>
-                            <PhoneXMarkIcon aria-hidden="true" />{host ? 'End call' : 'Leave'}
+                        }}><span className="guest-call-control-icon">{camera ? <VideoCameraIcon aria-hidden="true" /> : <VideoCameraSlashIcon aria-hidden="true" />}</span>{camera ? 'Camera off' : 'Camera on'}</button>}
+                        <button type="button" className="guest-call-end" onClick={() => action(host ? 'end' : 'leave')}>
+                            <span className="guest-call-control-icon"><PhoneXMarkIcon aria-hidden="true" /></span>{host ? 'End call' : 'Leave'}
                         </button>
                     </nav>
                 </>}

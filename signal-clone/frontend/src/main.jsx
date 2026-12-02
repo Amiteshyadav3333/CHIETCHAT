@@ -7,7 +7,8 @@ import { RecoveryCodePromptProvider } from './context/RecoveryCodePromptContext'
 const GuestCallPage = React.lazy(() => import('./features/calls/GuestCallPage'));
 const Login = React.lazy(() => import('./pages/Login'));
 const ResetPassword = React.lazy(() => import('./pages/ResetPassword'));
-const Home = React.lazy(() => import('./pages/Home'));
+const loadHome = () => import('./pages/Home');
+const Home = React.lazy(loadHome);
 const LegalPage = React.lazy(() => import('./pages/LegalPage'));
 const About = React.lazy(() => import('./pages/About'));
 const ProfileSetup = React.lazy(() => import('./pages/ProfileSetup'));
@@ -30,7 +31,8 @@ axios.interceptors.request.use(config => {
     if (legacyToken && !config.headers.get('Authorization')) {
         config.headers.set('Authorization', `Bearer ${legacyToken}`);
     }
-    const csrfToken = sessionStorage.getItem('cheetchat_csrf_token');
+    const csrfToken = document.cookie.match(/(?:^|;\s*)cheetchat_csrf=([A-Za-z0-9_-]+)/)?.[1]
+        || sessionStorage.getItem('cheetchat_csrf_token');
     if (csrfToken && !config.headers.has('X-CSRF-Token') && !['get', 'head', 'options'].includes(String(config.method || 'get').toLowerCase())) {
         config.headers.set('X-CSRF-Token', csrfToken);
     }
@@ -71,47 +73,36 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
     });
 }
 
-const WhiteCheetChatMark = () => (
-    <div className="flex flex-col items-center" aria-label="Ducor">
-        <img src="/ducor-lion-mark.svg" alt="" className="h-24 w-24 rounded-[1.75rem] object-cover shadow-[0_0_48px_rgba(255,101,51,0.2)]" />
-        <span className="mt-4 bg-gradient-to-r from-sky-400 via-violet-400 to-orange-400 bg-clip-text text-xl font-black tracking-[0.24em] text-transparent">Ducor</span>
-    </div>
+const StartupStatus = ({ message = 'Opening Ducor…', retry = false }) => (
+    <main role="status" className="grid min-h-dvh place-content-center justify-items-center gap-3 bg-[#0b141a] px-5 text-center text-white">
+        <img src="/ducor-lion-mark.svg?v=3" width="64" height="64" alt="" className="rounded-xl" />
+        <p>{message}</p>
+        {retry && <button type="button" className="rounded-lg bg-white/10 px-4 py-2" onClick={() => window.location.reload()}>Try again</button>}
+    </main>
 );
 
 const ProtectedRoute = ({ children }) => {
-    const { token, loading } = React.useContext(AuthContext);
+    const { token, loading, startupError } = React.useContext(AuthContext);
     const location = useLocation();
     React.useEffect(() => {
-        if (!loading && !token) sessionStorage.setItem('pending_nav', `${location.pathname}${location.search}${location.hash}`);
-    }, [loading, token, location.pathname, location.search, location.hash]);
-    if (loading) return <div className="flex h-[100dvh] items-center justify-center bg-black"><WhiteCheetChatMark /></div>;
+        if (!loading && !token && !startupError) sessionStorage.setItem('pending_nav', `${location.pathname}${location.search}${location.hash}`);
+    }, [loading, token, startupError, location.pathname, location.search, location.hash]);
+    if (loading) return <StartupStatus message="Checking your session…" />;
+    if (startupError) return <StartupStatus message={startupError} retry />;
     return token ? children : <Navigate to="/login" />;
 };
 
-const SplashScreen = () => {
-    const [render, setRender] = React.useState(true);
-    const [fade, setFade] = React.useState(false);
-    
-    React.useEffect(() => {
-        if (!render) return undefined;
-        const timer1 = setTimeout(() => setFade(true), 260);
-        const timer2 = setTimeout(() => setRender(false), 420);
-        return () => { clearTimeout(timer1); clearTimeout(timer2); };
-    }, [render]);
-
-    if (!render) return null;
-
-    return (
-        <div className={`fixed inset-0 z-[9999] flex items-center justify-center bg-black transition-opacity duration-150 ease-out ${fade ? 'opacity-0' : 'opacity-100'}`}>
-            <WhiteCheetChatMark />
-        </div>
-    );
-};
-
 const isCallLink = /^\/call-link(?:\/|$)/.test(window.location.pathname);
+if (/^\/(?:$|(?:chats|direct|social|posts|profile|reels|podlive|smart-space|settings|ai-chat|saskat-ai)(?:\/|$))/.test(window.location.pathname)) {
+    try {
+        if (localStorage.getItem('user') || usableBearerToken(sessionStorage.getItem('cheetchat_legacy_token'))) {
+            loadHome().catch(() => {});
+        }
+    } catch { /* Storage may be disabled. */ }
+}
 ReactDOM.createRoot(document.getElementById('root')).render(isCallLink ? (
     <BrowserRouter>
-        <React.Suspense fallback={<SplashScreen />}>
+        <React.Suspense fallback={<StartupStatus />}>
             <Routes>
                 <Route path="/call-link/:roomId" element={<GuestCallPage />} />
                 <Route path="*" element={<GuestCallPage />} />
@@ -120,13 +111,12 @@ ReactDOM.createRoot(document.getElementById('root')).render(isCallLink ? (
     </BrowserRouter>
 ) : (
     <React.StrictMode>
-        <SplashScreen />
         <BrowserRouter>
             <AuthProvider>
                 <RecoveryCodePromptProvider>
                     <AppLanguage />
                     <SocketProvider>
-                        <React.Suspense fallback={<SplashScreen />}>
+                        <React.Suspense fallback={<StartupStatus />}>
                             <Routes>
                             <Route path="/login" element={<Login />} />
                             <Route path="/signup" element={<Login />} />

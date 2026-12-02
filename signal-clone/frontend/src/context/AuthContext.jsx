@@ -12,6 +12,7 @@ export const AuthProvider = ({ children }) => {
     const [user, setUser] = useState(null);
     const [token, setToken] = useState(null);
     const [loading, setLoading] = useState(true);
+    const [startupError, setStartupError] = useState('');
     const tokenRef = useRef(null);
     const userRef = useRef(null);
 
@@ -22,6 +23,7 @@ export const AuthProvider = ({ children }) => {
         clearAccountEncryptedMessageCaches(currentUserId);
         clearChatMetadata(currentUserId);
         clearReelCache(currentUserId);
+        setStartupError('');
         userRef.current = null;
         tokenRef.current = null;
         setUser(null);
@@ -33,7 +35,7 @@ export const AuthProvider = ({ children }) => {
     };
 
     useEffect(() => {
-        let cancelled = false;
+        const controller = new AbortController();
         setLoading(true);
         const storedBearer = usableBearerToken(sessionStorage.getItem('cheetchat_legacy_token'));
         let hasCachedUser = false;
@@ -41,35 +43,42 @@ export const AuthProvider = ({ children }) => {
         catch { localStorage.removeItem('user'); }
         if (!storedBearer && !hasCachedUser) {
             setLoading(false);
-            return () => { cancelled = true; };
+            return () => controller.abort();
         }
-        axios.get('/api/auth/me', storedBearer ? {
-            headers: { Authorization: `Bearer ${storedBearer}` },
-        } : undefined)
-            .then(async ({ data }) => {
-                if (cancelled) return;
+        const timeout = 12000;
+        axios.get('/api/auth/me', {
+            signal: controller.signal, timeout,
+            headers: storedBearer ? { Authorization: `Bearer ${storedBearer}` } : undefined,
+        })
+            .then(({ data }) => {
+                if (controller.signal.aborted) return;
                 userRef.current = data.user;
                 tokenRef.current = storedBearer || 'cookie-session';
                 setUser(data.user);
                 setToken(storedBearer || 'cookie-session');
                 localStorage.setItem('user', JSON.stringify(data.user));
-                try {
-                    const csrf = await axios.get('/api/auth/csrf');
-                    if (!cancelled) sessionStorage.setItem('cheetchat_csrf_token', csrf.data.csrfToken);
-                } catch { /* csrf endpoint may not be available */ }
+                if (!storedBearer) {
+                    axios.get('/api/auth/csrf', { signal: controller.signal, timeout })
+                        .then(({ data: csrf }) => {
+                            if (!controller.signal.aborted && tokenRef.current === 'cookie-session' &&
+                                userRef.current?.id === data.user.id && csrf.csrfToken) {
+                                sessionStorage.setItem('cheetchat_csrf_token', csrf.csrfToken);
+                            }
+                        })
+                        .catch(() => {});
+                }
             })
-            .catch(async (error) => {
-                if (cancelled) return;
+            .catch(error => {
+                if (controller.signal.aborted) return;
                 // 401 is expected when not logged in - don't treat as error
                 if (error.response?.status === 401) clearLocalSession();
                 else {
                     console.warn('Auth check failed:', error.message);
-                    setUser(null);
-                    setToken(null);
+                    setStartupError('Could not connect to Ducor. Please try again.');
                 }
             })
-            .finally(() => { if (!cancelled) setLoading(false); });
-        return () => { cancelled = true; };
+            .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+        return () => controller.abort();
     }, []);
 
     // Handle 401 (Token Expired/Invalid due to server restart)
@@ -100,6 +109,7 @@ export const AuthProvider = ({ children }) => {
         const sessionToken = bearerToken || 'cookie-session';
         userRef.current = userData;
         tokenRef.current = sessionToken;
+        setStartupError('');
         setUser(userData);
         setToken(sessionToken);
         localStorage.removeItem('token');
@@ -111,6 +121,7 @@ export const AuthProvider = ({ children }) => {
 
     const updateUser = (userData) => {
         userRef.current = userData;
+        setStartupError('');
         setUser(userData);
         localStorage.setItem('user', JSON.stringify(userData));
     };
@@ -129,7 +140,7 @@ export const AuthProvider = ({ children }) => {
     };
 
     return (
-        <AuthContext.Provider value={{ user, token, login, logout, updateUser, loading }}>
+        <AuthContext.Provider value={{ user, token, login, logout, updateUser, loading, startupError }}>
             {children}
         </AuthContext.Provider>
     );

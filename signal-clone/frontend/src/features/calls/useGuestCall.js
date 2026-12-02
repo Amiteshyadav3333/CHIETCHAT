@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { API_BASE_URL } from '../../utils/apiBaseUrl';
-import { applyCallQuality, optimizeCallSdp, updateCallQuality } from './mediaPolicy';
+import { applyCallQuality, updateCallQuality } from './mediaPolicy';
 
 export async function guestCallRequest(room, path, { seat, data, signal, keepalive } = {}) {
     const response = await fetch(`${API_BASE_URL}/api/call-links/${room}/${path}`, {
@@ -31,6 +31,7 @@ export function useGuestCall(roomId, session, onClosed) {
         let after = 0;
         let ice;
         let rounds = 0;
+        let relayAvailable = false;
 
         const send = (target, type, value) => guestCallRequest(roomId, 'action', {
             seat, data: { action: 'signal', target, type, value }, signal: abort.signal,
@@ -40,14 +41,20 @@ export function useGuestCall(roomId, session, onClosed) {
         };
 
         async function offer(node, target, iceRestart = false) {
-            const description = await node.pc.createOffer({ iceRestart });
-            await node.pc.setLocalDescription({ type: description.type, sdp: optimizeCallSdp(description.sdp) });
-            await send(target, 'description', node.pc.localDescription.toJSON());
+            if (node.offering) return;
+            node.offering = true;
+            try {
+                const description = await node.pc.createOffer({ iceRestart });
+                await node.pc.setLocalDescription(description);
+                await send(target, 'description', node.pc.localDescription.toJSON());
+            } finally {
+                node.offering = false;
+            }
         }
 
         function connect(target) {
             const pc = new RTCPeerConnection({ iceServers: ice, bundlePolicy: 'max-bundle' });
-            const node = { pc, queued: [], restarts: 0, quality: { level: 0, goodSamples: 0 } };
+            const node = { pc, queued: [], restarts: 0, retryAt: Date.now() + 12000, quality: { level: 0, goodSamples: 0 } };
             peers.set(target, node);
             for (const track of media.getTracks()) pc.addTrack(track, media);
             if (seat.kind === 'video' && !media.getVideoTracks().length) pc.addTransceiver('video', { direction: 'recvonly' });
@@ -62,9 +69,11 @@ export function useGuestCall(roomId, session, onClosed) {
                 setState(current => ({ ...current, streams: Object.fromEntries(streams) }));
             };
             pc.onconnectionstatechange = () => {
-                if (pc.connectionState === 'failed' && seat.id < target && pc.signalingState === 'stable' && node.restarts < 2) {
-                    node.restarts += 1;
-                    offer(node, target, true).catch(reportError);
+                if (pc.connectionState === 'connected') {
+                    node.restarts = 0;
+                    node.retryAt = Infinity;
+                } else if (['failed', 'disconnected'].includes(pc.connectionState)) {
+                    node.retryAt = Date.now() + (pc.connectionState === 'failed' ? 0 : 3000);
                 }
             };
             return node;
@@ -82,8 +91,7 @@ export function useGuestCall(roomId, session, onClosed) {
                 await pc.addIceCandidate(candidate).catch(reportError);
             }
             if (signal.value.type === 'offer') {
-                const answer = await pc.createAnswer();
-                await pc.setLocalDescription({ type: answer.type, sdp: optimizeCallSdp(answer.sdp) });
+                await pc.setLocalDescription(await pc.createAnswer());
                 await send(signal.fromId, 'description', pc.localDescription.toJSON());
             }
         }
@@ -92,7 +100,10 @@ export function useGuestCall(roomId, session, onClosed) {
             try {
                 const result = await guestCallRequest(roomId, `state?after=${after}&ice=${ice ? 0 : 1}`, { seat, signal: abort.signal });
                 if (abort.signal.aborted) return;
-                if (result.status === 'admitted') ice ||= result.iceServers;
+                if (result.status === 'admitted' && !ice) {
+                    ice = result.iceServers;
+                    relayAvailable = ice.some(server => [server.urls].flat().some(url => /^turns?:/i.test(url)));
+                }
                 const targets = new Set(result.participants.filter(person => person.id !== seat.id).map(person => person.id));
                 for (const [target, node] of peers) {
                     if (targets.has(target)) continue;
@@ -100,7 +111,7 @@ export function useGuestCall(roomId, session, onClosed) {
                     peers.delete(target);
                     streams.delete(target);
                 }
-                setState(previous => ({ ...previous, ...result, streams: Object.fromEntries(streams), notice: '' }));
+
                 for (const target of targets) {
                     if (peers.has(target)) continue;
                     const node = connect(target);
@@ -111,6 +122,28 @@ export function useGuestCall(roomId, session, onClosed) {
                     const node = peers.get(signal.fromId);
                     if (node) await receive(node, signal).catch(reportError);
                 }
+                for (const [target, node] of peers) {
+                    const { pc } = node;
+                    if (seat.id >= target || node.offering || pc.connectionState === 'connected' ||
+                        node.restarts >= 2 || Date.now() < node.retryAt) continue;
+                    node.restarts += 1;
+                    node.retryAt = Date.now() + 12000;
+                    try {
+                        if (pc.signalingState === 'have-local-offer') {
+                            await pc.setLocalDescription({ type: 'rollback' });
+                        }
+                        if (pc.signalingState === 'stable') await offer(node, target, true);
+                    } catch {
+                        reportError();
+                    }
+                }
+                const disconnected = [...peers.values()].some(({ pc, restarts }) =>
+                    pc.connectionState === 'failed' || (restarts >= 2 && pc.connectionState !== 'connected'));
+                const connecting = [...peers.values()].some(({ pc }) => pc.connectionState !== 'connected');
+                let notice = connecting ? 'Connecting audio and video…' : '';
+                if (disconnected) notice = relayAvailable ? 'Media connection interrupted. Reconnecting where possible.'
+                    : 'Media could not connect. This network may require a call relay.';
+                setState(previous => ({ ...previous, ...result, streams: Object.fromEntries(streams), notice }));
                 if (++rounds % 3 === 0) {
                     await Promise.allSettled([...peers.values()].map(async node => {
                         if (node.pc.connectionState !== 'connected') return;

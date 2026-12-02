@@ -1,10 +1,12 @@
+import { MicrophoneIcon, PhoneXMarkIcon, VideoCameraIcon, VideoCameraSlashIcon, SignalIcon } from '@heroicons/react/24/outline';
+import './guestCall.css';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { useParams } from '../../utils/clientRouter';
 import { callMediaConstraints } from './mediaPolicy';
 import { guestCallRequest, useGuestCall } from './useGuestCall';
 
-function Participant({ name, stream, local, video }) {
+function Participant({ name, stream, local, video, cameraOff = false }) {
     const element = useRef(null);
     const [needsPlay, setNeedsPlay] = useState(false);
     useEffect(() => {
@@ -15,10 +17,11 @@ function Participant({ name, stream, local, video }) {
         player.play().catch(() => { if (attached) setNeedsPlay(true); });
         return () => { attached = false; player.srcObject = null; };
     }, [stream, video]);
-    return <article className="relative grid min-h-32 place-items-center overflow-hidden rounded-2xl bg-slate-900">
-        {video ? <video ref={element} autoPlay playsInline muted={local} className="h-full max-h-80 w-full object-cover" />
+    return <article className="guest-call-tile">
+        {video ? <video ref={element} autoPlay playsInline muted={local} className="guest-call-video" style={cameraOff ? { visibility: 'hidden' } : undefined} />
             : !local && <audio ref={element} autoPlay />}
-        <span className={video ? 'absolute bottom-2 left-2 rounded-lg bg-black/70 px-2 py-1 text-sm' : 'p-6 font-semibold'}>{name}</span>
+        {(!video || !stream || cameraOff) && <div className="guest-call-avatar" aria-hidden="true">{name.trim().slice(0, 1).toUpperCase()}</div>}
+        <span className="guest-call-name">{name}</span>
         {needsPlay && <button className="absolute right-2 top-2 rounded-lg bg-slate-800 px-2 py-1" onClick={() =>
             element.current?.play().then(() => setNeedsPlay(false)).catch(() => {})}>Play audio</button>}
     </article>;
@@ -120,46 +123,49 @@ export default function GuestCallPage() {
         }
     }
 
-    return <main className="min-h-dvh bg-[#0c1622] px-4 py-8 text-white">
-        <div className="mx-auto max-w-4xl space-y-5">
-            <h1 className="text-3xl font-bold">{session?.seat.kind === 'voice' ? 'Audio call' : session?.seat.kind === 'video' ? 'Video call' : 'Join call'}</h1>
-            {(error || (session && state.notice)) && <p role="status" className="rounded-lg bg-slate-800 p-3">{error || state.notice}</p>}
+    return <main className="guest-call-page">
+        <div className="guest-call-layout">
+            <header className="guest-call-header">
+                <div className="guest-call-brand"><img src="/ducor-lion-mark.svg" alt="" /> Ducor</div>
+                <h1>{session?.seat.kind === 'voice' ? 'Audio call' : session?.seat.kind === 'video' ? 'Video call' : 'Join call'}</h1>
+            </header>
+            {(error || (session && state.notice)) && <p role="status" className="guest-call-status">{error || state.notice}</p>}
             {!valid ? <p role="alert">This call link is incomplete or invalid.</p> : !room ?
                 (error ? <button type="button" onClick={() => { setError(''); setAttempt(value => value + 1); }}>Try again</button>
                     : <p role="status">Opening call link…</p>) : !session ?
-                <form onSubmit={join} className="grid max-w-md gap-4 rounded-2xl border border-white/10 bg-slate-900 p-5">
+                <form onSubmit={join} className="guest-call-join">
                     {!host && <label className="grid gap-2">Display name<input autoComplete="off" required maxLength={60} value={name}
-                        onChange={event => setName(event.target.value)} className="rounded-lg border border-slate-600 bg-slate-800 px-3 py-2" /></label>}
+                        onChange={event => setName(event.target.value)} className="guest-call-input" /></label>}
                     <p className="text-sm text-slate-300">{host ? 'Admit guests after they request to join.' : 'The host must admit you. You can join without an account.'}</p>
-                    <button type="submit" disabled={busy} className="rounded-lg bg-emerald-600 px-4 py-3 font-semibold disabled:opacity-50">
+                    <button type="submit" disabled={busy} className="guest-call-primary">
                         {busy ? 'Joining…' : host ? 'Start as host' : 'Request to join'}
                     </button>
                 </form> : <>
-                    {!host && state.status === 'waiting' && <p role="status">Waiting for the host to admit you…</p>}
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3">
-                        <Participant name="You" local video={session.seat.kind === 'video' && camera} stream={session.media} />
-                        {state.participants.filter(person => person.id !== session.seat.id).map(person => <div key={person.id}>
+                    {!host && state.status === 'waiting' && <p role="status" className="guest-call-status"><SignalIcon aria-hidden="true" /> Waiting for the host to admit you…</p>}
+                    <div className="guest-call-grid">
+                        <Participant name="You" local video={session.seat.kind === 'video'} cameraOff={!camera} stream={session.media} />
+                        {state.participants.filter(person => person.id !== session.seat.id).map(person => <div className="guest-call-person" key={person.id}>
                             <Participant name={person.name} stream={state.streams[person.id]} video={session.seat.kind === 'video'} />
-                            {host && <button className="mt-1 text-sm text-slate-300" onClick={() => action('remove', person.id)}>Remove {person.name}</button>}
+                            {host && <button className="guest-call-remove" onClick={() => action('remove', person.id)}>Remove {person.name}</button>}
                         </div>)}
                     </div>
-                    {!!state.waiting.length && host && <section className="rounded-xl bg-slate-900 p-4">
+                    {!!state.waiting.length && host && <section className="guest-call-lobby">
                         <h2 className="font-bold">Waiting to join</h2>
-                        {state.waiting.map(person => <div key={person.id} className="mt-2 flex flex-wrap items-center gap-2">
+                        {state.waiting.map(person => <div key={person.id} className="guest-call-lobby-row">
                             <span className="min-w-0 grow break-all">{person.name}</span>
                             <button className="rounded-lg bg-emerald-600 px-3 py-2" onClick={() => action('admit', person.id)}>Admit</button>
                             <button className="rounded-lg bg-white/10 px-3 py-2" onClick={() => action('remove', person.id)}>Decline</button>
                         </div>)}
                     </section>}
-                    <nav aria-label="Call controls" className="flex flex-wrap gap-2">
-                        <button className="rounded-lg bg-white/10 px-3 py-2" onClick={() => {
+                    <nav aria-label="Call controls" className="guest-call-controls">
+                        <button aria-pressed={muted} onClick={() => {
                             session.media.getAudioTracks().forEach(track => { track.enabled = muted; }); setMuted(!muted);
-                        }}>{muted ? 'Unmute' : 'Mute'}</button>
-                        {session.media.getVideoTracks().length > 0 && <button className="rounded-lg bg-white/10 px-3 py-2" onClick={() => {
+                        }}><MicrophoneIcon aria-hidden="true" />{muted ? 'Unmute' : 'Mute'}</button>
+                        {session.media.getVideoTracks().length > 0 && <button aria-pressed={!camera} onClick={() => {
                             session.media.getVideoTracks().forEach(track => { track.enabled = !camera; }); setCamera(!camera);
-                        }}>{camera ? 'Turn camera off' : 'Turn camera on'}</button>}
-                        <button className="rounded-lg bg-rose-700 px-3 py-2" onClick={() => action(host ? 'end' : 'leave')}>
-                            {host ? 'End call for everyone' : 'Leave call'}
+                        }}>{camera ? <VideoCameraIcon aria-hidden="true" /> : <VideoCameraSlashIcon aria-hidden="true" />}{camera ? 'Camera off' : 'Camera on'}</button>}
+                        <button className="guest-call-end" onClick={() => action(host ? 'end' : 'leave')}>
+                            <PhoneXMarkIcon aria-hidden="true" />{host ? 'End call' : 'Leave'}
                         </button>
                     </nav>
                 </>}

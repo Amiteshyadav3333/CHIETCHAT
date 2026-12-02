@@ -56,11 +56,13 @@ def lock_room(room):
 def guest_ice(seat):
     stun = os.getenv('STUN_URLS', 'stun:stun.l.google.com:19302,stun:stun.cloudflare.com:3478')
     servers = [{'urls': [item.strip() for item in stun.split(',') if item.strip()]}]
-    turn_urls, secret = os.getenv('TURN_URLS', ''), os.getenv('TURN_SECRET', '')
+    turn_urls = [url.strip() for url in os.getenv('TURN_URLS', '').split(',')
+                 if url.strip().lower().startswith(('turn:', 'turns:'))]
+    secret = os.getenv('TURN_SECRET', '').strip()
     if turn_urls and secret:
         username = f'{now() + ROOM_TTL}:guest-{seat}'
         credential = base64.b64encode(hmac.digest(secret.encode(), username.encode(), 'sha1')).decode()
-        servers.append({'urls': [item.strip() for item in turn_urls.split(',') if item.strip()],
+        servers.append({'urls': turn_urls,
                         'username': username, 'credential': credential})
     return servers
 

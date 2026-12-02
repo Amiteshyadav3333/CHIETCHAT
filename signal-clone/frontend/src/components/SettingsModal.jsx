@@ -1202,7 +1202,7 @@ const SettingsModal = ({ user, token, onClose, onLogout, onUserUpdate, theme, wa
                         <>
                             <SectionLabel>Feed</SectionLabel>
                             <SettingsGroup>
-                                <ChoiceRow title="Open Social on" value={socialDefaultFeed} onChange={val => { setSocialDefaultFeed(val); localStorage.setItem(`social_default_feed_${user?.id || 'default'}`, val); persistUi({ socialDefaultFeed: val }); }} options={[["for-you", "For You"], ["following", "Following"], ["community", "Community"]]} />
+                                <ChoiceRow title="Open Social on" value={socialDefaultFeed === "following" ? "for-you" : socialDefaultFeed} onChange={val => { setSocialDefaultFeed(val); localStorage.setItem(`social_default_feed_${user?.id || 'default'}`, val); persistUi({ socialDefaultFeed: val }); }} options={[["for-you", "For You"], ["news", "News"], ["community", "Community"]]} />
                             </SettingsGroup>
                             <SectionLabel>Videos</SectionLabel>
                             <SettingsGroup>

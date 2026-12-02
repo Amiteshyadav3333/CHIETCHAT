@@ -24,7 +24,7 @@ export const getFullscreenMediaKind = (type, src = '') => {
 /* ═══════════════════════════════════════════════════════════════
    MAIN EXPORT — dispatch to right viewer
    ═══════════════════════════════════════════════════════════════ */
-const FullscreenMediaModal = ({ src, type, onClose, referenceSrc = null, initialTime = 0 }) => {
+const FullscreenMediaModal = ({ src, type, onClose, onPlayback, referenceSrc = null, initialTime = 0 }) => {
     useBackHandler(Boolean(src), () => onClose?.(), 'fullscreen-media');
 
     useEffect(() => {
@@ -359,6 +359,7 @@ const VideoViewer = ({ src, onClose, onDownload }) => {
                     ref={videoRef}
                     src={src}
                     playsInline
+                    onPlaying={onPlayback}
                     style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', display: 'block' }}
                 />
                 {/* Loading spinner */}

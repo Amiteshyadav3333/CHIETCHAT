@@ -3,7 +3,7 @@ import axios from 'axios';
 import { AuthContext } from '../context/AuthContext';
 import {
     ArrowLeftIcon, PhotoIcon, HeartIcon, ChatBubbleOvalLeftIcon,
-    PlusIcon, UserPlusIcon, CheckIcon, XMarkIcon,
+    PlusIcon, UserPlusIcon, XMarkIcon,
     TrashIcon, UsersIcon, ArrowPathRoundedSquareIcon, ShareIcon,
     PencilIcon, LinkIcon, CalendarIcon, ArrowUpTrayIcon, UserCircleIcon,
     EllipsisHorizontalIcon, MagnifyingGlassIcon, BookmarkIcon,
@@ -86,7 +86,7 @@ const fmtCount = (n) => {
     return n;
 };
 
-const FeedVideo = ({ src, multi, muted, autoplay, onOpen }) => {
+const FeedVideo = ({ src, multi, muted, autoplay, onOpen, onPlayback }) => {
     const containerRef = useRef(null);
     const videoRef = useRef(null);
     const [nearViewport, setNearViewport] = useState(false);
@@ -130,6 +130,7 @@ const FeedVideo = ({ src, multi, muted, autoplay, onOpen }) => {
                 loop={autoplay}
                 controls
                 playsInline
+                onPlaying={onPlayback}
                 onError={() => setFailed(true)}
             />
             {!visible && <div style={{ pointerEvents: 'none', position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.12)' }}>
@@ -342,6 +343,41 @@ const TweetCard = ({ post, currentUser, token, onLike, onRetweet, onShare, onSha
     const menuRef = useRef(null);
     const rtMenuRef = useRef(null);
     const displayPost = post.isRetweet && post.originalPost ? post.originalPost : post;
+    const postRef = useRef(null);
+    const sentViews = useRef(new Map());
+    const [updatedViews, setUpdatedViews] = useState(null);
+    const viewKey = `${currentUser?.id}:${displayPost.id}`;
+    const recordView = useCallback(async kind => {
+        if (!token || !currentUser?.id || String(currentUser.id) === String(displayPost.user?.id) || document.hidden) return;
+        const key = `${viewKey}:${kind}`;
+        if (sentViews.current.has(key)) return;
+        sentViews.current.set(key, true);
+        try {
+            const { data } = await axios.post(`/api/social/posts/${displayPost.id}/views`, { kind }, { headers: authHeaders(token) });
+            setUpdatedViews(previous => ({
+                key: viewKey,
+                viewsCount: Math.max(previous?.key === viewKey ? previous.viewsCount : 0, data.viewsCount),
+                videoViewsCount: Math.max(previous?.key === viewKey ? previous.videoViewsCount : 0, data.videoViewsCount),
+            }));
+        } catch { sentViews.current.delete(key); }
+    }, [token, currentUser?.id, displayPost.id, displayPost.user?.id, viewKey]);
+
+    useEffect(() => {
+        if (!postRef.current || typeof IntersectionObserver === 'undefined') return;
+        let timer;
+        const observer = new IntersectionObserver(([entry]) => {
+            window.clearTimeout(timer);
+            if (entry.isIntersecting && entry.intersectionRatio >= 0.25) {
+                timer = window.setTimeout(() => recordView('post'), 900);
+            }
+        }, { threshold: 0.25 });
+        observer.observe(postRef.current);
+        return () => { observer.disconnect(); window.clearTimeout(timer); };
+    }, [recordView]);
+
+    const views = updatedViews?.key === viewKey ? updatedViews : {};
+    const viewsCount = Math.max(displayPost.viewsCount || 0, views.viewsCount || 0);
+    const videoViewsCount = Math.max(displayPost.videoViewsCount || 0, views.videoViewsCount || 0);
     const reportPost = async () => {
         const reason = window.prompt('Report reason', 'Adult or inappropriate photo/video');
         if (!reason) return;
@@ -455,6 +491,7 @@ const TweetCard = ({ post, currentUser, token, onLike, onRetweet, onShare, onSha
 
     return (
         <article
+            ref={postRef}
             style={{ display: 'flex', gap: 12, padding: '12px 16px', borderBottom: '1px solid #27333b', cursor: 'pointer', background: hovered ? 'rgba(255,255,255,0.03)' : 'transparent', transition: 'background 0.15s' }}
             onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
         >
@@ -535,12 +572,17 @@ const TweetCard = ({ post, currentUser, token, onLike, onRetweet, onShare, onSha
                 {postMediaItems.length > 0 && (
                     <div className={`mt-3 grid max-h-[520px] gap-0.5 overflow-hidden rounded-2xl border border-[#27333b] ${postMediaItems.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
                         {postMediaItems.map((item, index) => item.type === 'video' ? (
-                            <FeedVideo key={`${item.url}-${index}`} src={item.url} multi={postMediaItems.length > 1} muted={mutedVideos} autoplay={autoplayVideos} onOpen={() => setZoomedMedia({ src: item.url, type: 'video' })} />
+                            <FeedVideo key={`${item.url}-${index}`} src={item.url} multi={postMediaItems.length > 1} muted={mutedVideos} autoplay={autoplayVideos} onPlayback={() => recordView('video')} onOpen={() => setZoomedMedia({ src: item.url, type: 'video' })} />
                         ) : (
                             <img key={`${item.url}-${index}`} src={item.url} alt={`Post media ${index + 1}`} style={{ width: '100%', height: postMediaItems.length > 1 ? 255 : 'auto', maxHeight: 500, objectFit: 'cover', cursor: 'pointer', display: 'block' }} onError={event => { event.currentTarget.style.display = 'none'; }} onClick={() => setZoomedMedia({ src: item.url, type: 'image' })} />
                         ))}
                     </div>
                 )}
+
+                <p className="mt-2 text-xs text-[#9ba4aa]">
+                    {viewsCount.toLocaleString()} {viewsCount === 1 ? 'post view' : 'post views'}
+                    {postMediaItems.some(item => item.type === 'video') && ` · ${videoViewsCount.toLocaleString()} video views`}
+                </p>
 
                 {/* Action bar */}
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 8, marginLeft: -8 }}>
@@ -619,7 +661,7 @@ const TweetCard = ({ post, currentUser, token, onLike, onRetweet, onShare, onSha
                     </section>
                 )}
             </div>
-            {zoomedMedia && <FullscreenMediaModal src={zoomedMedia.src} type={zoomedMedia.type} onClose={() => setZoomedMedia(null)} />}
+            {zoomedMedia && <FullscreenMediaModal src={zoomedMedia.src} type={zoomedMedia.type} onPlayback={() => recordView('video')} onClose={() => setZoomedMedia(null)} />}
             {showShare && <SocialShareSheet post={post} token={token} onClose={() => setShowShare(false)} onShareToChat={onShareToChat} onShared={onShare} />}
             {editOpen && <PostEditDialog post={post} busy={editBusy} onClose={() => setEditOpen(false)} onSave={savePostEdit} />}
         </article>
@@ -697,94 +739,11 @@ const WhoToFollow = ({ token, onOpenProfile, onFollow }) => {
     );
 };
 
-const ChannelsList = ({ channels, loading, onOpen, onSubscribe, onCreateNew }) => (
-    <div style={{ maxWidth: 600, margin: '0 auto', width: '100%' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', borderBottom: '1px solid #27333b' }}>
-            <h2 style={{ fontWeight: 800, fontSize: 20 }}>Spaces</h2>
-            <button onClick={onCreateNew}
-                style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 16px', borderRadius: 9999, fontWeight: 700, fontSize: 14, background: '#ff6a3d', color: '#fff', border: 'none', cursor: 'pointer' }}
-                onMouseEnter={e => e.currentTarget.style.background = '#ea5129'}
-                onMouseLeave={e => e.currentTarget.style.background = '#ff6a3d'}>
-                <PlusIcon style={{ width: 16, height: 16 }} />New Space
-            </button>
-        </div>
-        {loading ? <CheetChatLoading /> : channels.length ? channels.map(ch => (
-            <div key={ch.id} style={{ borderBottom: '1px solid #27333b' }}
-                onMouseEnter={e => e.currentTarget.style.background = 'rgba(255,255,255,0.03)'}
-                onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
-                <button onClick={() => onOpen(ch.id)} style={{ width: '100%', display: 'flex', gap: 16, padding: '16px', background: 'transparent', border: 'none', cursor: 'pointer', textAlign: 'left' }}>
-                    <div style={{ width: 56, height: 56, borderRadius: 16, overflow: 'hidden', flexShrink: 0, background: '#202327', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        {ch.coverUrl ? <img src={ch.coverUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <SparklesIcon style={{ width: 28, height: 28, color: '#ff6a3d' }} />}
-                    </div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                        <p style={{ fontWeight: 700, color: '#e7e9ea', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ch.name}</p>
-                        <p style={{ fontSize: 14, color: '#71767b', marginTop: 2, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>{ch.description || 'A community space'}</p>
-                        <p style={{ fontSize: 12, color: '#71767b', marginTop: 6 }}>{ch.subscriberCount} members</p>
-                    </div>
-                </button>
-                <div style={{ padding: '0 16px 16px' }}>
-                    {ch.role === 'owner' ? <span style={{ fontSize: 12, fontWeight: 700, padding: '2px 10px', borderRadius: 9999, background: '#ff6a3d', color: '#fff' }}>Owner</span>
-                        : ch.role === 'approved' ? <span style={{ fontSize: 12, fontWeight: 700, color: '#00ba7c', display: 'flex', alignItems: 'center', gap: 4 }}><CheckIcon style={{ width: 14, height: 14 }} />Member</span>
-                        : ch.role === 'pending' ? <span style={{ fontSize: 12, fontWeight: 700, color: '#ffd400' }}>Request pending…</span>
-                        : <button onClick={() => onSubscribe(ch.id)} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 16px', borderRadius: 9999, fontWeight: 700, fontSize: 14, background: 'transparent', border: '1px solid #ff6a3d', color: '#ff6a3d', cursor: 'pointer' }}>
-                            <UserPlusIcon style={{ width: 16, height: 16 }} />Join
-                        </button>}
-                </div>
-            </div>
-        )) : <CheetChatEmptyState text="No spaces yet. Create one!" />}
-    </div>
-);
-
-const ChannelView = ({ channel, posts, user, token, preview, media, caption, posting, fileRef, setCaption, setMedia, submitPost, likePost, retweetPost, sharePost, onShareToChat, deletePost, onPostEdited, toggleFollow, requestSubscribe, reviewRequest, openProfile, currentUser, onUpgrade }) => (
-    <div style={{ maxWidth: 600, margin: '0 auto', width: '100%' }}>
-        <div style={{ borderBottom: '1px solid #27333b' }}>
-            <div style={{ height: 112, background: 'linear-gradient(135deg, #ff6a3d 0%, #764ba2 100%)', position: 'relative' }}>
-                {channel.coverUrl && <img src={channel.coverUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
-            </div>
-            <div style={{ padding: '16px' }}>
-                <h2 style={{ fontSize: 24, fontWeight: 800 }}>{channel.name}</h2>
-                <p style={{ fontSize: 14, color: '#71767b', marginTop: 4 }}>{channel.description}</p>
-                <p style={{ fontSize: 12, color: '#71767b', marginTop: 4 }}>
-                    Created by{' '}
-                    <button onClick={() => openProfile(channel.owner.id)} style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: '#ff6a3d', fontSize: 12 }}>@{(channel.owner.username || '').toLowerCase()}</button>
-                    {' · '}{channel.subscriberCount} members
-                </p>
-                {(channel.role === 'none' || channel.role === 'rejected') && (
-                    <button onClick={requestSubscribe} style={{ marginTop: 12, padding: '8px 20px', borderRadius: 9999, fontWeight: 700, fontSize: 14, background: '#ff6a3d', color: '#fff', border: 'none', cursor: 'pointer' }}>Request to join</button>
-                )}
-                {channel.role === 'pending' && <p style={{ marginTop: 12, color: '#ffd400', fontWeight: 700, fontSize: 14 }}>Request pending approval…</p>}
-            </div>
-        </div>
-        {channel.role === 'owner' && channel.pendingRequests && channel.pendingRequests.length > 0 && (
-            <div style={{ padding: '16px', borderBottom: '1px solid #27333b' }}>
-                <h3 style={{ fontWeight: 700, marginBottom: 12 }}>Join Requests ({channel.pendingRequests.length})</h3>
-                {channel.pendingRequests.map(req => (
-                    <div key={req.id} style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
-                        <img src={req.user.avatar} alt="" style={{ width: 40, height: 40, borderRadius: '50%', objectFit: 'cover' }} />
-                        <span style={{ flex: 1, fontWeight: 500 }}>{req.user.username}</span>
-                        <button onClick={() => reviewRequest(req.id, 'approve')} style={{ padding: 8, borderRadius: '50%', background: 'rgba(0,186,124,0.15)', border: 'none', cursor: 'pointer', color: '#00ba7c' }}><CheckIcon style={{ width: 20, height: 20 }} /></button>
-                        <button onClick={() => reviewRequest(req.id, 'reject')} style={{ padding: 8, borderRadius: '50%', background: 'rgba(244,33,46,0.15)', border: 'none', cursor: 'pointer', color: '#f4212e' }}><XMarkIcon style={{ width: 20, height: 20 }} /></button>
-                    </div>
-                ))}
-            </div>
-        )}
-        {channel.canPost && (
-            <div style={{ padding: '12px 16px', borderBottom: '1px solid #27333b' }}>
-                <CheetChatComposer avatar={user && user.avatar} caption={caption} setCaption={setCaption} media={media} setMedia={setMedia} preview={preview} fileRef={fileRef} posting={posting} onSubmit={submitPost} premiumTier={getPremiumTier(user)} onUpgrade={onUpgrade} earnByDefault={user?.uiPreferences?.socialMonetizePosts} />
-            </div>
-        )}
-        {posts.length ? posts.map(post => (
-            <TweetCard key={post.id} post={post} currentUser={currentUser || user} token={token}
-                onLike={() => likePost(post.id)} onRetweet={() => retweetPost(post.id)}
-                onShare={count => sharePost(post.id, count)} onShareToChat={onShareToChat} onDelete={() => deletePost(post.id)} onEdited={onPostEdited}
-                onFollow={() => toggleFollow(post.user.id)} onOpenProfile={openProfile} />
-        )) : <CheetChatEmptyState text={channel.canPost ? 'No posts yet.' : 'Join this space to see content.'} />}
-    </div>
-);
-
 const UserProfileView = ({ userId, currentUser, token, updateUser, onBack, onOpenProfile, onShareToChat, onDirectMessage }) => {
     const [profileData, setProfileData] = useState(null);
     const [loading, setLoading] = useState(true);
+    const [loadingMorePosts, setLoadingMorePosts] = useState(false);
+    const [profileError, setProfileError] = useState('');
     const [editMode, setEditMode] = useState(false);
     const [editForm, setEditForm] = useState({ username: '', bio: '', websiteUrl: '' });
     const [saving, setSaving] = useState(false);
@@ -799,19 +758,37 @@ const UserProfileView = ({ userId, currentUser, token, updateUser, onBack, onOpe
     const [avatarHover, setAvatarHover] = useState(false);
     const avatarInputRef = useRef(null);
     const coverInputRef = useRef(null);
-    const isOwnProfile = userId === (currentUser && currentUser.id);
+    const isOwnProfile = Boolean(currentUser) && String(userId) === String(currentUser.id);
     useBackHandler(editMode, () => setEditMode(false), 'social-edit-profile');
 
     const fetchProfile = useCallback(async () => {
         setLoading(true);
+        setProfileError('');
         try {
             const res = await axios.get('/api/social/users/' + userId, { headers: authHeaders(token) });
             setProfileData(res.data);
             setEditForm({ username: res.data.user.username || '', bio: res.data.user.bio || '', websiteUrl: res.data.user.websiteUrl || '' });
-        } catch { } finally { setLoading(false); }
+        } catch (error) { setProfileError(error.response?.data?.error || 'Could not load this profile.'); }
+        finally { setLoading(false); }
     }, [userId, token]);
 
     useEffect(() => { fetchProfile(); }, [fetchProfile]);
+
+    const loadOlderProfilePosts = async () => {
+        setLoadingMorePosts(true);
+        setProfileError('');
+        try {
+            const { data } = await axios.get('/api/social/users/' + userId, {
+                headers: authHeaders(token), params: { before: profileData.nextPostCursor },
+            });
+            setProfileData(previous => ({
+                ...previous, ...data,
+                posts: data.privateProfileLocked ? [] : [...previous.posts, ...data.posts],
+            }));
+        } catch (error) {
+            setProfileError(error.response?.data?.error || 'Could not load older posts.');
+        } finally { setLoadingMorePosts(false); }
+    };
 
     useEffect(() => {
         if (!isOwnProfile) return;
@@ -928,7 +905,7 @@ const UserProfileView = ({ userId, currentUser, token, updateUser, onBack, onOpe
                 </button>
                 <div>
                     <h1 className="font-extrabold text-xl leading-tight">{u?.username}</h1>
-                    <p className="text-sm" style={{ color: '#71767b' }}>{filteredProfilePosts.length} posts</p>
+                    <p className="text-sm" style={{ color: '#71767b' }}>{u?.postsCount ?? 0} posts</p>
                 </div>
             </header>
             <div className="flex-1 overflow-y-auto scrollbar-hide">
@@ -1007,6 +984,7 @@ const UserProfileView = ({ userId, currentUser, token, updateUser, onBack, onOpe
                         <button onClick={() => openRelationships('followers')} style={{ fontSize: 14, border: 0, padding: 0, background: 'transparent', color: '#71767b', cursor: 'pointer' }}><strong style={{ fontWeight: 700, color: '#e7e9ea' }}>{u && u.followersCount || 0}</strong> Followers</button>
                     </div>
 
+                    {isOwnProfile && <p className="mb-3 text-sm text-[#9ba4aa]">{u?.profileVisitors ?? 0} unique profile visitors</p>}
                     {isOwnProfile && followRequests.length > 0 && <section className="mb-4 rounded-2xl border border-[#27333b] bg-[#101318] p-4">
                         <h3 className="mb-3 text-sm font-bold text-white">Follow requests <span className="text-[#ff6a3d]">{followRequests.length}</span></h3>
                         {followRequests.map(item => <div key={item.id} className="flex items-center gap-3 py-2">
@@ -1035,6 +1013,13 @@ const UserProfileView = ({ userId, currentUser, token, updateUser, onBack, onOpe
                         onEdited={updated => setProfileData(previous => ({ ...previous, posts: previous.posts.map(item => item.id === updated.id ? updated : item) }))}
                         onFollow={() => {}} onOpenProfile={onOpenProfile} />
                 )) : <CheetChatEmptyState text={isOwnProfile ? "You haven't posted yet." : "No posts yet."} />}
+                {profileError && <p className="p-4 text-center text-sm text-red-300" role="alert">{profileError}</p>}
+                {!profileData?.privateProfileLocked && profileData?.nextPostCursor && (
+                    <button type="button" onClick={loadOlderProfilePosts} disabled={loadingMorePosts}
+                        className="mx-auto my-4 block rounded-full border border-white/15 px-5 py-2 text-sm disabled:opacity-60">
+                        {loadingMorePosts ? 'Loading…' : 'Load older posts'}
+                    </button>
+                )}
             </div>
             {relationshipList && <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/70 p-0 sm:items-center sm:p-4" onClick={() => setRelationshipList(null)}><section className="flex max-h-[78dvh] w-full max-w-md flex-col rounded-t-3xl border border-[#27333b] bg-[#101318] p-4 sm:rounded-3xl" onClick={event => event.stopPropagation()}><header className="mb-3 flex items-center justify-between"><h3 className="text-lg font-bold text-white">{relationshipList.kind === 'followers' ? 'Followers' : 'Following'}</h3><button onClick={() => setRelationshipList(null)} className="rounded-full px-3 py-1 text-sm text-white hover:bg-white/10">Close</button></header><div className="overflow-y-auto">{relationshipLoading ? <p className="py-8 text-center text-sm text-gray-400">Loading…</p> : relationshipList.error ? <p className="py-8 text-center text-sm text-gray-400">{relationshipList.error}</p> : relationshipList.users.length ? relationshipList.users.map(account => <button key={account.id} onClick={() => { setRelationshipList(null); onOpenProfile?.(account.id); }} className="flex w-full items-center gap-3 rounded-xl px-2 py-3 text-left hover:bg-white/5"><img src={account.avatar} alt="" className="h-11 w-11 rounded-full object-cover"/><span className="font-semibold text-white">{account.username}</span></button>) : <p className="py-8 text-center text-sm text-gray-400">No accounts to show yet.</p>}</div></section></div>}
             {zoomedAvatar && <FullscreenMediaModal src={u?.avatar} type="image" onClose={() => setZoomedAvatar(false)} />}
@@ -1049,7 +1034,7 @@ const Social = ({ onBack, deepLink, onDeepLinkConsumed, onShareToChat, onDirectM
     const [activeTab, setActiveTab] = useState(() => {
         const saved = user?.uiPreferences?.socialDefaultFeed
             || localStorage.getItem(`social_default_feed_${user?.id || 'default'}`);
-        return ['for-you', 'following', 'community'].includes(saved) ? saved : 'for-you';
+        return ['for-you', 'news', 'community'].includes(saved) ? saved : 'for-you';
     });
     const feedCacheRef = useRef(new Map());
     const feedRequestsRef = useRef(new Map());
@@ -1061,9 +1046,6 @@ const Social = ({ onBack, deepLink, onDeepLinkConsumed, onShareToChat, onDirectM
     activeTabRef.current = activeTab;
     activeUserRef.current = user?.id;
     const [posts, setPosts] = useState(() => feedCacheRef.current.get(feedCacheKey(user?.id, activeTab))?.posts || []);
-    const [channels, setChannels] = useState([]);
-    const [selectedChannel, setSelectedChannel] = useState(null);
-    const [channelPosts, setChannelPosts] = useState([]);
     const [loading, setLoading] = useState(true);
     const [loadingMore, setLoadingMore] = useState(false);
     const [caption, setCaption] = useState('');
@@ -1078,22 +1060,17 @@ const Social = ({ onBack, deepLink, onDeepLinkConsumed, onShareToChat, onDirectM
     const [premiumCheckoutEnabled, setPremiumCheckoutEnabled] = useState(false);
     const [premiumBuying, setPremiumBuying] = useState(false);
     const [posting, setPosting] = useState(false);
-    const [showChannelForm, setShowChannelForm] = useState(false);
-    const [channelForm, setChannelForm] = useState({ name: '', description: '', cover: null });
     const [profileView, setProfileView] = useState(null);
     const [highlightedPostId, setHighlightedPostId] = useState(null);
     const [searchQuery, setSearchQuery] = useState('');
     const [trends, setTrends] = useState([]);
     const [loadingTrends, setLoadingTrends] = useState(true);
 
-    useBackHandler(Boolean(showChannelForm), () => setShowChannelForm(false), 'social-channel-form');
-    useBackHandler(Boolean(selectedChannel), () => setSelectedChannel(null), 'social-channel');
     useBackHandler(Boolean(profileView), () => { setProfileView(null); navigate('/social', { replace: true }); }, 'social-profile');
     useEffect(() => {
         if (!pathname.startsWith('/profile/')) setProfileView(null);
     }, [pathname]);
     const fileRef = useRef(null);
-    const coverRef = useRef(null);
     const highlightedRef = useRef(null);
     const deepLinkHandled = useRef('');
 
@@ -1124,7 +1101,7 @@ const Social = ({ onBack, deepLink, onDeepLinkConsumed, onShareToChat, onDirectM
 
             try {
                 if (force) nextFeedCursorRef.current.delete(key);
-                const feed = t === 'following' ? 'following' : t === 'community' ? 'community' : t === 'news' ? 'news' : 'all';
+                const feed = t === 'community' ? 'community' : t === 'news' ? 'news' : 'all';
                 const res = await axios.get('/api/social/posts?feed=' + feed, { headers: authHeaders(token) });
                 const nextPosts = Array.isArray(res.data) ? res.data : [];
                 const nextCursor = res.headers?.['x-next-cursor'] || null;
@@ -1148,13 +1125,13 @@ const Social = ({ onBack, deepLink, onDeepLinkConsumed, onShareToChat, onDirectM
     const loadMorePosts = useCallback(async () => {
         const tab = activeTabRef.current;
         const userId = activeUserRef.current;
-        if (!token || !userId || selectedChannel || tab === 'channels') return;
+        if (!token || !userId) return;
         const key = feedCacheKey(userId, tab);
         const cursor = nextFeedCursorRef.current.get(key);
         if (!cursor || moreFeedRequestsRef.current.has(key)) return;
         moreFeedRequestsRef.current.add(key);
         if (activeTabRef.current === tab && activeUserRef.current === userId) setLoadingMore(true);
-        const feed = tab === 'following' ? 'following' : tab === 'community' ? 'community' : tab === 'news' ? 'news' : 'all';
+        const feed = tab === 'community' ? 'community' : tab === 'news' ? 'news' : 'all';
         try {
             const res = await axios.get(`/api/social/posts?feed=${feed}&cursor=${encodeURIComponent(cursor)}`, { headers: authHeaders(token) });
             const page = Array.isArray(res.data) ? res.data : [];
@@ -1182,7 +1159,7 @@ const Social = ({ onBack, deepLink, onDeepLinkConsumed, onShareToChat, onDirectM
             moreFeedRequestsRef.current.delete(key);
             if (activeTabRef.current === tab && activeUserRef.current === userId) setLoadingMore(false);
         }
-    }, [token, selectedChannel, fetchPosts]);
+    }, [token, fetchPosts]);
 
     const updateCachedFeed = (feed, update) => {
         setPosts(current => {
@@ -1209,13 +1186,13 @@ const Social = ({ onBack, deepLink, onDeepLinkConsumed, onShareToChat, onDirectM
 
     useEffect(() => {
         if (!openComposerRequest) return;
-        setProfileView(null); setSelectedChannel(null); setActiveTab('news');
+        setProfileView(null); setActiveTab('news');
         window.setTimeout(() => document.querySelector('[data-ducor-composer] textarea')?.focus(), 120);
     }, [openComposerRequest]);
 
     useEffect(() => {
         const openDraft = event => {
-            setProfileView(null); setSelectedChannel(null); setActiveTab('for-you');
+            setProfileView(null); setActiveTab('for-you');
             setCaption(event.detail?.text || '');
             setAffiliateCode(event.detail?.affiliateCode || '');
             window.setTimeout(() => document.querySelector('[data-ducor-composer] textarea')?.focus(), 160);
@@ -1224,25 +1201,14 @@ const Social = ({ onBack, deepLink, onDeepLinkConsumed, onShareToChat, onDirectM
         return () => window.removeEventListener('ducor-open-social-draft', openDraft);
     }, []);
 
-    const fetchChannels = useCallback(async () => {
-        setLoading(true);
-        try { const res = await axios.get('/api/social/channels', { headers: authHeaders(token) }); setChannels(res.data); } catch { } finally { setLoading(false); }
-    }, [token]);
-
-    const fetchChannel = async (channelId) => {
-        setLoading(true);
-        try { const res = await axios.get('/api/social/channels/' + channelId, { headers: authHeaders(token) }); setSelectedChannel(res.data.channel); setChannelPosts(res.data.posts); } catch { } finally { setLoading(false); }
-    };
-
     useEffect(() => {
-        if (!token) return;
-        if (activeTab === 'channels') fetchChannels(); else fetchPosts(activeTab, { force: true });
-    }, [activeTab, token, fetchChannels, fetchPosts]);
+        if (token) fetchPosts(activeTab, { force: true });
+    }, [activeTab, token, fetchPosts]);
 
     useEffect(() => {
         if (!token) return;
         const refreshOnReturn = () => {
-            if (!document.hidden && activeTabRef.current !== 'channels') fetchPosts(activeTabRef.current, { force: true });
+            if (!document.hidden) fetchPosts(activeTabRef.current, { force: true });
         };
         document.addEventListener('visibilitychange', refreshOnReturn);
         window.addEventListener('online', refreshOnReturn);
@@ -1259,10 +1225,9 @@ const Social = ({ onBack, deepLink, onDeepLinkConsumed, onShareToChat, onDirectM
         deepLinkHandled.current = deepLinkKey;
         if (deepLink.type !== 'profile') setProfileView(null);
         if (deepLink.type === 'profile') { setProfileView({ userId: deepLink.id }); onDeepLinkConsumed && onDeepLinkConsumed(); }
-        else if (deepLink.type === 'channel') { setActiveTab('channels'); fetchChannel(deepLink.id); onDeepLinkConsumed && onDeepLinkConsumed(); }
         else if (deepLink.type === 'post') {
             activeTabRef.current = 'for-you';
-            setActiveTab('for-you'); setSelectedChannel(null);
+            setActiveTab('for-you');
             fetchPosts('for-you').then(async loadedPosts => {
                 const targetExists = loadedPosts.some(post => String(post.id) === String(deepLink.id));
                 if (!targetExists) await fetchPosts('for-you', { force: true });
@@ -1276,7 +1241,7 @@ const Social = ({ onBack, deepLink, onDeepLinkConsumed, onShareToChat, onDirectM
     useEffect(() => {
         if (!highlightedPostId || !highlightedRef.current) return;
         requestAnimationFrame(() => highlightedRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
-    }, [highlightedPostId, posts, channelPosts, activeTab]);
+    }, [highlightedPostId, posts, activeTab]);
 
     useEffect(() => {
         if (!media.length) { setPreview([]); return; }
@@ -1285,7 +1250,7 @@ const Social = ({ onBack, deepLink, onDeepLinkConsumed, onShareToChat, onDirectM
         return () => urls.forEach(url => URL.revokeObjectURL(url));
     }, [media]);
 
-    const submitPost = async (channelId, postKind = 'standard', premiumOptions = {}) => {
+    const submitPost = async (postKind = 'standard', premiumOptions = {}) => {
         if (typeof postKind === 'object') { premiumOptions = postKind; postKind = premiumOptions.postKind || 'standard'; }
         if (!caption.trim() && media.length === 0 && !premiumOptions.postTitle && !premiumOptions.articleTitle) return false;
         setPosting(true);
@@ -1300,11 +1265,10 @@ const Social = ({ onBack, deepLink, onDeepLinkConsumed, onShareToChat, onDirectM
         if (premiumOptions.isMonetized) fd.append('isMonetized', 'true');
         if (Number.isFinite(premiumOptions.mediaDuration)) fd.append('mediaDuration', String(premiumOptions.mediaDuration));
         if (postKind === 'community' && pollOptions.filter(item => item.trim()).length >= 2) fd.append('pollOptions', JSON.stringify(pollOptions.filter(item => item.trim())));
-        if (channelId) fd.append('channelId', channelId);
         media.forEach(file => fd.append('media', file));
         try {
             const res = await axios.post('/api/social/posts', fd, { headers: { ...authHeaders(token), 'Content-Type': 'multipart/form-data' } });
-            channelId ? setChannelPosts(p => [res.data, ...p]) : updateCachedFeed(activeTab, p => [res.data, ...p]);
+            updateCachedFeed(activeTab, p => [res.data, ...p]);
             axios.get('/api/social/trends', { headers: authHeaders(token) }).then(({ data }) => setTrends(Array.isArray(data) ? data : data.trends || [])).catch(() => {});
             setCaption(''); setAffiliateCode(''); setMedia([]); setPollOptions(['', '']); if (fileRef.current) fileRef.current.value = '';
             return true;
@@ -1377,64 +1341,46 @@ const Social = ({ onBack, deepLink, onDeepLinkConsumed, onShareToChat, onDirectM
         setPremiumPrompt(true);
     };
 
-    const createChannel = async (e) => {
-        e.preventDefault();
-        const fd = new FormData(); fd.append('name', channelForm.name); fd.append('description', channelForm.description);
-        if (channelForm.cover) fd.append('cover', channelForm.cover);
-        try {
-            const res = await axios.post('/api/social/channels', fd, { headers: { ...authHeaders(token), 'Content-Type': 'multipart/form-data' } });
-            setChannels(p => [res.data, ...p]); setSelectedChannel(res.data); setChannelPosts([]);
-            setChannelForm({ name: '', description: '', cover: null }); setShowChannelForm(false);
-        } catch (err) { alert((err.response && err.response.data && err.response.data.error) || 'Could not create'); }
-    };
-
     const toggleFollow = async (targetUserId) => {
         if (targetUserId === user.id) return;
         try {
             const res = await axios.post('/api/users/' + targetUserId + '/follow', {}, { headers: authHeaders(token) });
             const patch = p => p.user.id === targetUserId ? { ...p, user: { ...p.user, isFollowing: res.data.isFollowing } } : p;
-            updateCachedFeed(activeTab, p => p.map(patch)); setChannelPosts(p => p.map(patch));
+            updateCachedFeed(activeTab, p => p.map(patch));
             return res.data;
         } catch { return null; }
     };
-    const requestSubscribe = async (channelId) => {
-        try { const res = await axios.post('/api/social/channels/' + channelId + '/subscribe', {}, { headers: authHeaders(token) }); setChannels(p => p.map(ch => ch.id === channelId ? { ...ch, role: res.data.role } : ch)); if (selectedChannel && selectedChannel.id === channelId) setSelectedChannel(p => ({ ...p, role: res.data.role })); } catch { }
+    const likePost = async (postId) => {
+        try { const res = await axios.post('/api/social/posts/' + postId + '/like', {}, { headers: authHeaders(token) }); const patch = p => p.id === postId ? { ...p, isLiked: res.data.isLiked, likesCount: res.data.likesCount } : p; updateCachedFeed(activeTab, p => p.map(patch)); } catch { }
     };
-    const reviewRequest = async (membershipId, action) => {
-        try { const res = await axios.post('/api/social/channels/' + selectedChannel.id + '/members/' + membershipId, { action }, { headers: authHeaders(token) }); setSelectedChannel(res.data); setChannels(p => p.map(ch => ch.id === res.data.id ? res.data : ch)); } catch { }
+    const retweetPost = async (postId) => {
+        try { const res = await axios.post('/api/social/posts/' + postId + '/retweet', {}, { headers: authHeaders(token) }); const patch = p => p.id === postId ? { ...p, isRetweeted: res.data.isRetweeted, retweetCount: res.data.retweetCount } : p; updateCachedFeed(activeTab, p => p.map(patch)); fetchPosts(activeTab, { force: true }); } catch { }
     };
-    const likePost = async (postId, isChannelPost) => {
-        try { const res = await axios.post('/api/social/posts/' + postId + '/like', {}, { headers: authHeaders(token) }); const patch = p => p.id === postId ? { ...p, isLiked: res.data.isLiked, likesCount: res.data.likesCount } : p; isChannelPost ? setChannelPosts(p => p.map(patch)) : updateCachedFeed(activeTab, p => p.map(patch)); } catch { }
-    };
-    const retweetPost = async (postId, isChannelPost) => {
-        try { const res = await axios.post('/api/social/posts/' + postId + '/retweet', {}, { headers: authHeaders(token) }); const patch = p => p.id === postId ? { ...p, isRetweeted: res.data.isRetweeted, retweetCount: res.data.retweetCount } : p; isChannelPost ? setChannelPosts(p => p.map(patch)) : updateCachedFeed(activeTab, p => p.map(patch)); if (!isChannelPost) fetchPosts(activeTab, { force: true }); } catch { }
-    };
-    const sharePost = (postId, isChannelPost, shareCount) => {
+    const sharePost = (postId, shareCount) => {
         const patch = p => p.id === postId ? { ...p, shareCount } : p;
-        isChannelPost ? setChannelPosts(p => p.map(patch)) : updateCachedFeed(activeTab, p => p.map(patch));
+        updateCachedFeed(activeTab, p => p.map(patch));
     };
-    const votePoll = async (postId, optionIndex, isChannelPost = false) => {
+    const votePoll = async (postId, optionIndex) => {
         try {
             const { data } = await axios.post(`/api/social/posts/${postId}/poll-vote`, { optionIndex }, { headers: authHeaders(token) });
             const patch = post => post.id === postId ? { ...post, poll: data } : post;
-            isChannelPost ? setChannelPosts(items => items.map(patch)) : updateCachedFeed(activeTab, items => items.map(patch));
+            updateCachedFeed(activeTab, items => items.map(patch));
         } catch (error) { alert(error.response?.data?.error || 'Could not record vote'); }
     };
-    const deletePost = async (postId, isChannelPost) => {
+    const deletePost = async (postId) => {
         if (!window.confirm('Delete this post?')) return;
-        try { await axios.delete('/api/social/posts/' + postId, { headers: authHeaders(token) }); isChannelPost ? setChannelPosts(p => p.filter(x => x.id !== postId)) : updateCachedFeed(activeTab, p => p.filter(x => x.id !== postId)); } catch { alert('Delete failed'); }
+        try { await axios.delete('/api/social/posts/' + postId, { headers: authHeaders(token) }); updateCachedFeed(activeTab, p => p.filter(x => x.id !== postId)); } catch { alert('Delete failed'); }
     };
 
     const openProfile = (userId) => { setProfileView({ userId }); navigate(`/profile/${encodeURIComponent(userId)}`); };
 
     if (profileView) return (
-        <UserProfileView userId={profileView.userId} currentUser={user} token={token} updateUser={updateUser}
+        <UserProfileView key={profileView.userId} userId={profileView.userId} currentUser={user} token={token} updateUser={updateUser}
             onBack={() => { setProfileView(null); navigate('/social', { replace: true }); }} onOpenProfile={openProfile} onShareToChat={onShareToChat} onDirectMessage={onDirectMessage} />
     );
-    const currentPosts = selectedChannel ? channelPosts : posts;
-    const TABS = [{ key: 'for-you', label: 'For You' }, { key: 'news', label: 'News' }, { key: 'community', label: 'Community' }, { key: 'following', label: 'Following' }, { key: 'channels', label: 'Spaces' }];
+    const TABS = [{ key: 'for-you', label: 'For You' }, { key: 'news', label: 'News' }, { key: 'community', label: 'Community' }];
 
-    const displayedPosts = currentPosts.filter(post => {
+    const displayedPosts = posts.filter(post => {
         if (!searchQuery) return true;
         const q = searchQuery.toLowerCase();
         const captionMatch = post.caption?.toLowerCase().includes(q);
@@ -1442,12 +1388,6 @@ const Social = ({ onBack, deepLink, onDeepLinkConsumed, onShareToChat, onDirectM
         const linkMatch = post.linkUrl?.toLowerCase().includes(q);
         const nameMatch = post.user?.username?.toLowerCase().includes(q);
         return captionMatch || titleMatch || linkMatch || nameMatch;
-    });
-
-    const displayedChannels = channels.filter(ch => {
-        if (!searchQuery) return true;
-        const q = searchQuery.toLowerCase();
-        return ch.name?.toLowerCase().includes(q) || ch.description?.toLowerCase().includes(q);
     });
 
     return (
@@ -1460,10 +1400,9 @@ const Social = ({ onBack, deepLink, onDeepLinkConsumed, onShareToChat, onDirectM
                             <CheetChatLogo hideTextOnMobile={true} />
                         </div>
                         {[
-                            { icon: <HomeIcon className="w-7 h-7" />, label: 'Home', action: () => { setSelectedChannel(null); setActiveTab('for-you'); } },
-                            { icon: <NewspaperIcon className="w-7 h-7" />, label: 'News', action: () => { setSelectedChannel(null); setActiveTab('news'); } },
-                            { icon: <ChartBarIcon className="w-7 h-7" />, label: 'Community', action: () => { setSelectedChannel(null); setActiveTab('community'); } },
-                            { icon: <UsersIcon className="w-7 h-7" />, label: 'Spaces', action: () => { setSelectedChannel(null); setActiveTab('channels'); } },
+                            { icon: <HomeIcon className="w-7 h-7" />, label: 'Home', action: () => { setActiveTab('for-you'); } },
+                            { icon: <NewspaperIcon className="w-7 h-7" />, label: 'News', action: () => { setActiveTab('news'); } },
+                            { icon: <ChartBarIcon className="w-7 h-7" />, label: 'Community', action: () => { setActiveTab('community'); } },
                             { icon: <UserCircleIcon className="w-7 h-7" />, label: 'Profile', action: () => openProfile(user.id) },
                             { icon: <ArrowLeftIcon className="w-7 h-7" />, label: 'Back', action: onBack },
                         ].map(({ icon, label, action }) => (
@@ -1475,7 +1414,7 @@ const Social = ({ onBack, deepLink, onDeepLinkConsumed, onShareToChat, onDirectM
                             </button>
                         ))}
                         <button
-                            onClick={() => { setSelectedChannel(null); setActiveTab('for-you'); }}
+                            onClick={() => { setActiveTab('for-you'); }}
                             className="w-12 h-12 xl:w-full xl:h-auto xl:py-3.5 rounded-full font-bold text-base flex items-center justify-center bg-[#ff6a3d] text-white hover:bg-[#ea5129] transition-colors mt-4 border-none cursor-pointer shadow-lg"
                         >
                             <span className="hidden xl:inline">Post</span>
@@ -1499,7 +1438,6 @@ const Social = ({ onBack, deepLink, onDeepLinkConsumed, onShareToChat, onDirectM
                 <main className="flex-1 min-w-0 flex flex-col overflow-hidden border-r border-[#27333b]">
                     {/* Tab bar / header */}
                     <div className="flex-shrink-0">
-                        {!selectedChannel ? (
                             <div className="social-feed-tabs flex border-b border-[#27333b] bg-black/80 backdrop-blur-md sticky top-0 z-10">
                                 {TABS.map(({ key, label }) => (
                                     <button key={key} onClick={() => setActiveTab(key)}
@@ -1510,17 +1448,6 @@ const Social = ({ onBack, deepLink, onDeepLinkConsumed, onShareToChat, onDirectM
                                     </button>
                                 ))}
                             </div>
-                        ) : (
-                            <div className="flex items-center gap-3 px-4 py-3 border-b border-[#27333b] bg-black/80 backdrop-blur-md sticky top-0 z-10">
-                                <button onClick={() => setSelectedChannel(null)} className="p-2 rounded-full bg-transparent border-none cursor-pointer text-[#e7e9ea] hover:bg-white/10 transition-colors">
-                                    <ArrowLeftIcon className="w-5 h-5" />
-                                </button>
-                                <div>
-                                    <h1 className="font-extrabold text-xl leading-tight">{selectedChannel.name}</h1>
-                                    <p className="text-xs text-[#71767b]">{selectedChannel.subscriberCount} members</p>
-                                </div>
-                            </div>
-                        )}
                     </div>
 
                     {/* Scrollable feed */}
@@ -1532,27 +1459,19 @@ const Social = ({ onBack, deepLink, onDeepLinkConsumed, onShareToChat, onDirectM
                         }}
                         className="flex-1 overflow-y-auto scrollbar-hide"
                     >
-                        {selectedChannel ? (
-                            <ChannelView channel={selectedChannel} posts={currentPosts} user={user} token={token} preview={preview} media={media} caption={caption} posting={posting} fileRef={fileRef} setCaption={setCaption} setMedia={setMedia}
-                                submitPost={options => submitPost(selectedChannel.id, options)} likePost={id => likePost(id, true)} retweetPost={id => retweetPost(id, true)} sharePost={(id, count) => sharePost(id, true, count)} onShareToChat={onShareToChat} deletePost={id => deletePost(id, true)}
-                                onPostEdited={updated => setChannelPosts(items => items.map(item => item.id === updated.id ? updated : item))}
-                                toggleFollow={toggleFollow} requestSubscribe={() => requestSubscribe(selectedChannel.id)} reviewRequest={reviewRequest} openProfile={openProfile} currentUser={user} onUpgrade={showPremiumUpgrade} />
-                        ) : activeTab === 'channels' ? (
-                            <ChannelsList channels={displayedChannels} loading={loading} onOpen={fetchChannel} onSubscribe={requestSubscribe} onCreateNew={() => setShowChannelForm(true)} />
-                        ) : (
                             <div>
-                                {activeTab === 'community' ? <CommunityComposer avatar={user && user.avatar} caption={caption} setCaption={setCaption} pollOptions={pollOptions} setPollOptions={setPollOptions} posting={posting} onSubmit={() => submitPost(null, 'community')} /> : <div className="padding-4 px-4 py-3 border-b border-[#27333b]">
-                            <div data-ducor-composer><CheetChatComposer avatar={user && user.avatar} caption={caption} setCaption={setCaption} media={media} setMedia={setMedia} preview={preview} fileRef={fileRef} posting={posting} premiumTier={getPremiumTier(user)} onUpgrade={showPremiumUpgrade} earnByDefault={user?.uiPreferences?.socialMonetizePosts} defaultArticleMode={activeTab === 'news'} onSubmit={options => submitPost(null, options)} /></div>
+                                {activeTab === 'community' ? <CommunityComposer avatar={user && user.avatar} caption={caption} setCaption={setCaption} pollOptions={pollOptions} setPollOptions={setPollOptions} posting={posting} onSubmit={() => submitPost('community')} /> : <div className="padding-4 px-4 py-3 border-b border-[#27333b]">
+                            <div data-ducor-composer><CheetChatComposer avatar={user && user.avatar} caption={caption} setCaption={setCaption} media={media} setMedia={setMedia} preview={preview} fileRef={fileRef} posting={posting} premiumTier={getPremiumTier(user)} onUpgrade={showPremiumUpgrade} earnByDefault={user?.uiPreferences?.socialMonetizePosts} defaultArticleMode={activeTab === 'news'} onSubmit={options => submitPost(options)} /></div>
                                 </div>}
                                 {loading ? <CheetChatLoading /> : displayedPosts.length ? displayedPosts.map((post, postIndex) => (
                                     <div key={`${post.id}-${postIndex}`} ref={post.id === highlightedPostId && postIndex === 0 ? highlightedRef : null} style={post.id === highlightedPostId && postIndex === 0 ? { outline: '2px solid #ff6a3d' } : {}}>
                                         <TweetCard post={post} currentUser={user} token={token}
                                             onLike={() => likePost(post.id)} onRetweet={() => retweetPost(post.id)}
-                                            onShare={count => sharePost(post.id, false, count)} onShareToChat={onShareToChat} onDelete={() => deletePost(post.id)}
+                                            onShare={count => sharePost(post.id, count)} onShareToChat={onShareToChat} onDelete={() => deletePost(post.id)}
                                             onEdited={updated => updateCachedFeed(activeTab, items => items.map(item => item.id === updated.id ? updated : item))}
                                             onFollow={() => toggleFollow(post.user.id)} onOpenProfile={openProfile} onPollVote={index => votePoll(post.id, index)} />
                                     </div>
-                                )) : <CheetChatEmptyState text={activeTab === 'following' ? 'Follow people to build your feed.' : activeTab === 'news' ? 'No articles yet. Publish a source-backed story.' : 'No posts match your search.'} />}
+                                )) : <CheetChatEmptyState text={activeTab === 'news' ? 'No articles yet. Publish a source-backed story.' : 'No posts match your search.'} />}
                                 {nextFeedCursorRef.current.get(feedCacheKey(user?.id, activeTab)) && (
                                     <div className="flex justify-center border-t border-[#27333b] px-4 py-5">
                                         <button
@@ -1566,16 +1485,14 @@ const Social = ({ onBack, deepLink, onDeepLinkConsumed, onShareToChat, onDirectM
                                     </div>
                                 )}
                             </div>
-                        )}
                     </div>
 
                     {/* Mobile bottom nav */}
                     <nav className="flex md:hidden items-center border-t border-[#27333b] flex-shrink-0 bg-black py-1">
                         {[
-                            { icon: <HomeIcon className="w-6 h-6" />, action: () => { setSelectedChannel(null); setActiveTab('for-you'); } },
-                            { icon: <NewspaperIcon className="w-6 h-6" />, action: () => { setSelectedChannel(null); setActiveTab('news'); } },
-                            { icon: <ChartBarIcon className="w-6 h-6" />, action: () => { setSelectedChannel(null); setActiveTab('community'); } },
-                            { icon: <UsersIcon className="w-6 h-6" />, action: () => { setSelectedChannel(null); setActiveTab('channels'); } },
+                            { icon: <HomeIcon className="w-6 h-6" />, action: () => { setActiveTab('for-you'); } },
+                            { icon: <NewspaperIcon className="w-6 h-6" />, action: () => { setActiveTab('news'); } },
+                            { icon: <ChartBarIcon className="w-6 h-6" />, action: () => { setActiveTab('community'); } },
                             { icon: user && user.avatar ? <img src={user.avatar} alt="" className="w-6 h-6 rounded-full object-cover" /> : <UserCircleIcon className="w-6 h-6" />, action: () => openProfile(user.id) },
                         ].map((btn, i) => (
                             <button key={i} onClick={btn.action} className="flex-1 flex justify-center py-2.5 bg-transparent border-none cursor-pointer text-[#e7e9ea] hover:opacity-85">
@@ -1597,7 +1514,7 @@ const Social = ({ onBack, deepLink, onDeepLinkConsumed, onShareToChat, onDirectM
                         <h2 className="px-4 py-3 font-extrabold text-lg text-[#e7e9ea]">Trends for you</h2>
                         <div className="max-h-[330px] overflow-y-auto overscroll-contain">{loadingTrends ? <p className="px-4 py-3 text-sm text-[#71767b]">Loading current trends…</p> : trends.length ? trends.map((t, i) => (
                             <button key={i} className="w-full px-4 py-3 bg-transparent border-none cursor-pointer text-left border-t border-[#27333b] hover:bg-white/5 transition-colors"
-                                onClick={() => { setSelectedChannel(null); setActiveTab('for-you'); setSearchQuery(t.tag); }}>
+                                onClick={() => { setActiveTab('for-you'); setSearchQuery(t.tag); }}>
                                 <p style={{ fontSize: 12, color: '#71767b' }}>Trending · {t.posts} posts</p>
                                 <p style={{ fontWeight: 700, fontSize: 15, color: '#e7e9ea', margin: '2px 0' }}>{t.tag}</p>
                             </button>
@@ -1609,13 +1526,12 @@ const Social = ({ onBack, deepLink, onDeepLinkConsumed, onShareToChat, onDirectM
             </div>
 
             {/* Mobile FAB */}
-            <button onClick={() => { setSelectedChannel(null); setActiveTab('for-you'); }}
+            <button onClick={() => { setActiveTab('for-you'); }}
                 className="md:hidden fixed bottom-16 right-4 w-14 h-14 rounded-full flex items-center justify-center shadow-2xl bg-[#ff6a3d] text-white hover:bg-[#ea5129] transition-colors border-none cursor-pointer z-40"
             >
                 <PlusIcon className="w-6 h-6" />
             </button>
 
-            {/* Space Creation Modal */}
             {premiumPrompt && (
                 <div className="fixed inset-0 z-[180] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" onClick={() => setPremiumPrompt(false)}>
                     <div onClick={event => event.stopPropagation()} className="w-full max-w-md rounded-3xl border border-violet-400/25 bg-gradient-to-br from-[#1b1230] to-[#10131d] p-6 text-center shadow-2xl">
@@ -1635,30 +1551,6 @@ const Social = ({ onBack, deepLink, onDeepLinkConsumed, onShareToChat, onDirectM
                 </div>
             )}
 
-            {showChannelForm && (
-                <div style={{ position: 'fixed', inset: 0, zIndex: 100, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(4px)' }}>
-                    <form onSubmit={createChannel} style={{ width: '100%', maxWidth: 480, background: '#000', border: '1px solid #27333b', borderRadius: 16, padding: 24, boxShadow: '0 16px 64px rgba(0,0,0,0.8)' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
-                            <h2 style={{ fontWeight: 800, fontSize: 20 }}>Create a Space</h2>
-                            <button type="button" onClick={() => setShowChannelForm(false)} style={{ padding: 8, borderRadius: '50%', background: 'transparent', border: 'none', cursor: 'pointer', color: '#e7e9ea' }}><XMarkIcon style={{ width: 20, height: 20 }} /></button>
-                        </div>
-                        <input value={channelForm.name} onChange={e => setChannelForm(p => ({ ...p, name: e.target.value }))} placeholder="Space name" required
-                            style={{ width: '100%', borderRadius: 8, padding: '12px 16px', fontSize: 16, outline: 'none', background: '#202327', border: '1px solid #333639', color: '#e7e9ea', marginBottom: 12, boxSizing: 'border-box' }} />
-                        <textarea value={channelForm.description} onChange={e => setChannelForm(p => ({ ...p, description: e.target.value }))} placeholder="Description" rows={3}
-                            style={{ width: '100%', borderRadius: 8, padding: '12px 16px', fontSize: 14, outline: 'none', background: '#202327', border: '1px solid #333639', color: '#e7e9ea', resize: 'none', marginBottom: 12, boxSizing: 'border-box' }} />
-                        <input ref={coverRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={e => setChannelForm(p => ({ ...p, cover: e.target.files && e.target.files[0] ? e.target.files[0] : null }))} />
-                        <button type="button" onClick={() => coverRef.current && coverRef.current.click()}
-                            style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '12px', borderRadius: 8, background: 'transparent', border: '1px solid #27333b', cursor: 'pointer', color: '#e7e9ea', fontSize: 14, marginBottom: 12 }}>
-                            <PhotoIcon style={{ width: 20, height: 20 }} />{channelForm.cover ? channelForm.cover.name : 'Add cover photo'}
-                        </button>
-                        <button style={{ width: '100%', padding: '12px', borderRadius: 9999, fontWeight: 700, fontSize: 16, background: '#ff6a3d', color: '#fff', border: 'none', cursor: 'pointer' }}
-                            onMouseEnter={e => e.currentTarget.style.background = '#ea5129'}
-                            onMouseLeave={e => e.currentTarget.style.background = '#ff6a3d'}>
-                            Create Space
-                        </button>
-                    </form>
-                </div>
-            )}
         </div>
     );
 };

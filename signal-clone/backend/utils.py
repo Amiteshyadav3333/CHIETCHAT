@@ -18,7 +18,8 @@ from models import (
     BusinessProfile, SellerAccount, SellerVerificationDocument, SellerVerificationAudit,
     BusinessAutomation, BusinessProfileView, BusinessAutoReplyLog, CatalogProduct,
     ShopSchedule, ShopDeliveryOption, MarketplaceOrder, MarketplaceOrderLine,
-    LocalListing, LocalListingDocument, LocalBooking, LocalReviewAudit,
+    LocalListing, LocalListingDocument, LocalBooking, LocalReviewAudit, LocalListingVisit,
+    SocialPostView, SocialProfileVisit,
     AffiliateProductTag, AffiliateCommission, PaymentOrder, PremiumSubscription, ChatParticipant, MessageDeletion,
 )
 import cloudinary.uploader
@@ -302,7 +303,7 @@ def add_missing_columns(inspector, table_name, columns):
 # Bump this marker whenever models gain columns or tables. Production runs
 # ensure_database_schema() in the pre-deploy step and skips versions it has
 # already applied.
-SCHEMA_VERSION = '20261202_48_local_marketplace'
+SCHEMA_VERSION = '20261202_49_marketplace_profiles_and_social_views'
 
 def ensure_runtime_compat_schema():
     """Repair columns required by the currently deployed models.
@@ -332,7 +333,14 @@ def ensure_runtime_compat_schema():
                     PaymentOrder.__table__, PremiumSubscription.__table__, ChatParticipant.__table__, MessageDeletion.__table__],
             checkfirst=True,
         )
+        analytics_tables = [SocialProfileVisit.__table__, LocalListingVisit.__table__]
+        if 'social_post' in initial_tables:
+            analytics_tables.append(SocialPostView.__table__)
+        db.metadata.create_all(bind=db.engine, tables=analytics_tables, checkfirst=True)
         subscription_inspector = inspect(db.engine)
+        add_missing_columns(subscription_inspector, 'local_listing', {
+            'public_requested': db.Boolean(), 'profile_details': db.JSON(),
+        })
         add_missing_columns(subscription_inspector, 'premium_subscription', {
             'client_request_id': db.String(100), 'plan_code': db.String(40),
             'amount_paise': db.Integer(), 'duration_months': db.Integer(),
@@ -543,7 +551,7 @@ def ensure_runtime_compat_schema():
         'post_kind': db.String(20), 'poll_options': db.Text(),
         'article_title': db.String(200), 'title': db.String(200),
         'link_url': db.String(2048), 'is_monetized': db.Boolean(),
-        'views_count': db.Integer(), 'earnings_paise': db.Integer(), 'media_items': db.Text(),
+        'views_count': db.Integer(), 'video_views_count': db.Integer(), 'earnings_paise': db.Integer(), 'media_items': db.Text(),
     })
     inspector = inspect(db.engine)
     add_missing_columns(inspector, 'payment_order', {

@@ -160,13 +160,10 @@ export const useHomeNavigation = () => {
             navigate(`/posts/${encodeURIComponent(targetId)}`);
         } else if (type === 'follow') {
             navigateToProfile(notification.sender?.id || targetId);
-        } else if (type === 'channel_request') {
-            setSocialDeepLink({ type: 'channel', id: targetId });
-            setShowSocial(true);
         } else {
             setShowSocial(true);
         }
-    }, [navigate, navigateToProfile, setShowReels, setShowSocial, setSocialDeepLink]);
+    }, [navigate, navigateToProfile, setShowReels, setShowSocial]);
 
     const receivePodliveInvite = useCallback((invite) => {
         setPodliveInvite(invite);

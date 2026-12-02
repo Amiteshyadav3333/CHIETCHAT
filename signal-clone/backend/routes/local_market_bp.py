@@ -10,7 +10,8 @@ from flask import Blueprint, jsonify, request, send_file
 from sqlalchemy import func, or_
 from werkzeug.utils import secure_filename
 
-from models import LocalBooking, LocalListing, LocalListingDocument, LocalReviewAudit, MarketplaceOrder, db, utc_now
+from models import LocalBooking, LocalListing, LocalListingDocument, LocalListingVisit, LocalReviewAudit, MarketplaceOrder, Block, db, utc_now
+from profile_views import record_unique_view
 from routes.admin_bp import verify_admin_token
 from seller_kyc import SellerKycUnavailable, decrypt_private_bytes, encrypt_private_bytes
 from utils import get_current_user_id, validate_upload
@@ -19,7 +20,14 @@ local_market_bp = Blueprint('local_market', __name__)
 local_review_bp = Blueprint('local_review', __name__)
 CATEGORIES = {
     'work': ('Home help', 'General labour', 'Car driver', 'Truck driver', 'Tractor driver', 'Bus driver'),
+    'professionals': ('Software engineer', 'Doctor', 'Lawyer', 'Designer', 'Consultant', 'Influencer', 'Other professional'),
     'rentals': ('Bike', 'Scooter', 'Car', 'Truck', 'Tractor', 'Bus'),
+}
+SEARCH_ALIASES = {
+    'labor': 'General labour', 'labour': 'General labour', 'laber': 'General labour',
+    'servant': 'Home help', 'servent': 'Home help', 'maid': 'Home help',
+    'developer': 'Software engineer', 'doctor': 'Doctor', 'docter': 'Doctor',
+    'lawyer': 'Lawyer', 'loyer': 'Lawyer', 'influencer': 'Influencer', 'enfluencer': 'Influencer',
 }
 DOCUMENT_LIMIT = 1 * 1024 * 1024
 
@@ -27,17 +35,22 @@ DOCUMENT_LIMIT = 1 * 1024 * 1024
 def required_documents(category):
     if category in CATEGORIES['rentals']:
         return ('identity', 'registration', 'insurance')
+    if category in ('Doctor', 'Lawyer'):
+        return ('identity', 'professional_licence')
     return ('identity', 'driving_licence') if category.endswith(' driver') else ('identity',)
 
 
 def listing_payload(listing, private=False):
     result = dict(id=listing.id, ownerId=listing.owner_id, category=listing.category,
                   name=listing.name, city=listing.city, description=listing.description,
-                  dailyPaise=listing.daily_paise)
+                  dailyPaise=listing.daily_paise, isRental=listing.category in CATEGORIES['rentals'],
+                  details=listing.profile_details or {})
     if private:
         docs = LocalListingDocument.query.filter_by(listing_id=listing.id).all()
         result.update(active=listing.active, status=listing.review_status, note=listing.review_note,
-                      required=required_documents(listing.category), documents=[doc.kind for doc in docs])
+                      required=required_documents(listing.category), documents=[doc.kind for doc in docs],
+                      publicRequested=listing.active if listing.public_requested is None else listing.public_requested,
+                      visitors=LocalListingVisit.query.filter_by(listing_id=listing.id).count())
     return result
 
 
@@ -59,6 +72,48 @@ def error(message, status=400):
     return jsonify(error=message), status
 
 
+def visible_listings(viewer_id):
+    blocked = Block.query.filter(or_(Block.blocker_id == viewer_id, Block.blocked_id == viewer_id))
+    excluded = {row.blocked_id if row.blocker_id == viewer_id else row.blocker_id for row in blocked}
+    return LocalListing.query.filter(
+        LocalListing.active.is_(True), LocalListing.review_status == 'approved',
+        LocalListing.owner_id.notin_(excluded),
+    )
+
+
+def listing_values(data):
+    daily = data.get('dailyPaise')
+    if type(daily) is not int or not 100 <= daily <= 10_000_000:
+        raise ValueError('Enter a daily rate from ₹1 to ₹100,000.')
+    values = {'daily_paise': daily}
+    for key, size in (('name', 80), ('city', 80), ('description', 1000)):
+        value = data.get(key)
+        if not isinstance(value, str) or not 1 <= len(value.strip()) <= size:
+            raise ValueError(f'Enter a valid {key}.')
+        values[key] = value.strip()
+    details = {}
+    for key, size in (('area', 100), ('skills', 240), ('experience', 160), ('availability', 160),
+                      ('credentials', 240), ('terms', 500), ('vehicle', 160)):
+        value = data.get(key, '')
+        if not isinstance(value, str) or len(value.strip()) > size:
+            raise ValueError(f'Check the {key} field.')
+        details[key] = value.strip()
+    links = data.get('portfolio', [])
+    if not isinstance(links, list) or len(links) > 5:
+        raise ValueError('Add up to five portfolio links.')
+    for link in links:
+        if not isinstance(link, str) or len(link) > 500 or any(char.isspace() or ord(char) < 32 or char == chr(92) for char in link):
+            raise ValueError('Use secure HTTPS portfolio links.')
+        parsed = urlsplit(link)
+        if parsed.scheme != 'https' or not parsed.hostname or parsed.username is not None:
+            raise ValueError('Use secure HTTPS portfolio links.')
+        parsed.port
+    if type(data.get('publicRequested', False)) is not bool:
+        raise ValueError('Select public or private visibility.')
+    values.update(profile_details={**details, 'portfolio': links}, public_requested=data.get('publicRequested', False))
+    return values
+
+
 @local_market_bp.route('/api/business/local/listings', methods=['GET', 'POST'])
 def listings():
     user = get_current_user_id()
@@ -66,38 +121,84 @@ def listings():
         return error('Sign in to continue.', 401)
     if request.method == 'GET':
         group = request.args.get('group', 'work')
-        if group not in CATEGORIES:
+        if group not in (*CATEGORIES, 'all'):
             return error('Invalid marketplace section.')
         city = request.args.get('city', '').strip()[:80]
         category = request.args.get('category', '').strip()
-        query = LocalListing.query.filter(LocalListing.category.in_(CATEGORIES[group]),
-            LocalListing.active.is_(True), LocalListing.review_status == 'approved')
+        categories = tuple(item for items in CATEGORIES.values() for item in items) if group == 'all' else CATEGORIES[group]
+        query = visible_listings(user).filter(LocalListing.category.in_(categories))
         if city:
-            query = query.filter(func.lower(LocalListing.city) == city.lower())
+            query = query.filter(func.lower(LocalListing.city).contains(city.lower(), autoescape=True))
         if category:
             query = query.filter_by(category=category)
+        keywords = request.args.get('q', '').strip().lower()[:100]
+        ignored = {'rent', 'rental', 'hire', 'for', 'on', 'near', 'me', 'a'}
+        for word in (word for word in keywords.split()[:8] if word not in ignored):
+            alias = SEARCH_ALIASES.get(word)
+            matches = [func.lower(field).contains(word, autoescape=True)
+                       for field in (LocalListing.name, LocalListing.category, LocalListing.description,
+                                     LocalListing.city, db.cast(LocalListing.profile_details, db.Text))]
+            if alias:
+                matches.append(LocalListing.category == alias)
+            query = query.filter(or_(*matches))
         rows = query.order_by(LocalListing.id.desc()).limit(80)
-        mine = LocalListing.query.filter(LocalListing.owner_id == user, LocalListing.category.in_(CATEGORIES[group])).limit(50)
+        mine = LocalListing.query.filter(LocalListing.owner_id == user, LocalListing.category.in_(categories)).order_by(LocalListing.id.desc()).limit(50)
         return jsonify(listings=[listing_payload(row) for row in rows], mine=[listing_payload(row, True) for row in mine],
-                       categories=CATEGORIES[group])
+                       categories=categories), 200, {'Cache-Control': 'private, no-store'}
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         return error('Expected listing details.')
-    category, daily = data.get('category'), data.get('dailyPaise')
-    if category not in (*CATEGORIES['work'], *CATEGORIES['rentals']) or type(daily) is not int or not 100 <= daily <= 10_000_000:
-        return error('Select a category and a daily rate from ₹1 to ₹100,000.')
-    values = {}
-    for key, size in (('name', 80), ('city', 80), ('description', 1000)):
-        value = data.get(key)
-        if not isinstance(value, str) or not 1 <= len(value.strip()) <= size:
-            return error(f'Enter a valid {key}.')
-        values[key] = value.strip()
+    category = data.get('category')
+    if not any(category in choices for choices in CATEGORIES.values()):
+        return error('Select a marketplace category.')
+    try:
+        values = listing_values(data)
+    except ValueError as exc:
+        return error(str(exc))
+    if 'publicRequested' not in data:
+        values['public_requested'] = None
     if LocalListing.query.filter_by(owner_id=user).count() >= 50:
         return error('Listing limit reached.', 409)
-    row = LocalListing(owner_id=user, category=category, daily_paise=daily, **values)
+    row = LocalListing(owner_id=user, category=category, **values)
     db.session.add(row)
     db.session.commit()
     return jsonify(listing=listing_payload(row, True)), 201
+
+
+@local_market_bp.route('/api/business/local/listings/<int:listing_id>', methods=['GET', 'PATCH', 'POST'])
+def listing_detail(listing_id):
+    user = get_current_user_id()
+    if not user:
+        return error('Sign in to continue.', 401)
+    if request.method == 'PATCH':
+        row = lock_listing(listing_id)
+        if not row or row.owner_id != user:
+            return error('Listing not found.', 404)
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return error('Expected listing details.')
+        if set(data) == {'publicRequested'} and type(data['publicRequested']) is bool:
+            row.public_requested = data['publicRequested']
+        else:
+            try:
+                values = listing_values(data)
+            except ValueError as exc:
+                return error(str(exc))
+            for key, value in values.items():
+                setattr(row, key, value)
+        row.active = row.review_status == 'approved' and row.public_requested
+        db.session.commit()
+        return jsonify(listing=listing_payload(row, True)), 200, {'Cache-Control': 'private, no-store'}
+
+    row = LocalListing.query.filter_by(id=listing_id, owner_id=user).first()
+    if not row:
+        row = visible_listings(user).filter_by(id=listing_id).first()
+    if not row:
+        return error('Listing not found.', 404)
+    if request.method == 'POST' and row.owner_id != user:
+        record_unique_view(LocalListingVisit, listing_id=row.id, viewer_id=user)
+        db.session.commit()
+    return jsonify(listing=listing_payload(row, row.owner_id == user)), 200, {'Cache-Control': 'private, no-store'}
 
 
 @local_market_bp.post('/api/business/local/listings/<int:listing_id>/review')
@@ -145,6 +246,7 @@ def unpublish(listing_id):
     if not row or row.owner_id != user:
         return error('Listing not found.', 404)
     row.active = False
+    row.public_requested = False
     db.session.commit()
     return jsonify(listing=listing_payload(row, True))
 
@@ -174,7 +276,7 @@ def bookings():
     if starts < today or ends < starts or (ends - starts).days > 30:
         return error('Select up to 31 days starting today or later.')
     listing = lock_listing(listing_id)
-    if not listing or not listing.active or listing.review_status != 'approved':
+    if not listing or not listing.active or listing.review_status != 'approved' or not visible_listings(user).filter_by(id=listing_id).first():
         return error('This listing is unavailable.', 404)
     if listing.owner_id == user:
         return error('You cannot book your own listing.')
@@ -278,7 +380,7 @@ def review_listing(listing_id):
         {doc.kind for doc in LocalListingDocument.query.filter_by(listing_id=row.id)}
     ):
         return error('Required documents are missing.', 409)
-    row.active, row.review_status = decision == 'approved', decision
+    row.active, row.review_status = decision == 'approved' and row.public_requested is not False, decision
     row.review_note, row.reviewed_by, row.reviewed_at = note.strip(), reviewer, utc_now()
     db.session.add(LocalReviewAudit(listing_id=row.id, reviewer=reviewer, action=decision))
     db.session.commit()

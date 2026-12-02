@@ -625,6 +625,7 @@ class SocialPost(db.Model):
     link_url = db.Column(db.String(2048), nullable=True)
     is_monetized = db.Column(db.Boolean, nullable=False, default=False)
     views_count = db.Column(db.Integer, nullable=False, default=0)
+    video_views_count = db.Column(db.Integer, default=0)
     earnings_paise = db.Column(db.Integer, nullable=False, default=0)
     created_at = db.Column(db.DateTime, default=utc_now)
 
@@ -635,6 +636,17 @@ class SocialPost(db.Model):
     comments = db.relationship('SocialPostComment', backref='post', lazy=True, cascade='all, delete-orphan')
     poll_votes = db.relationship('SocialPollVote', backref='post', lazy=True, cascade='all, delete-orphan')
     retweet_of = db.relationship('SocialPost', remote_side='SocialPost.id', foreign_keys='SocialPost.retweet_of_id', backref=db.backref('retweets', cascade='all, delete-orphan'))
+
+class SocialPostView(db.Model):
+    post_id = db.Column(db.Integer, db.ForeignKey('social_post.id', ondelete='CASCADE'), primary_key=True)
+    viewer_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), primary_key=True)
+    kind = db.Column(db.String(8), primary_key=True)
+
+
+class SocialProfileVisit(db.Model):
+    profile_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), primary_key=True)
+    viewer_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), primary_key=True)
+
 
 class SocialPostLike(db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -848,6 +860,13 @@ class LocalListing(db.Model):
     reviewed_by = db.Column(db.String(120))
     reviewed_at = db.Column(db.DateTime)
     revision = db.Column(db.Integer, nullable=False, default=0)
+    public_requested = db.Column(db.Boolean, nullable=True)
+    profile_details = db.Column(db.JSON, nullable=True)
+
+
+class LocalListingVisit(db.Model):
+    listing_id = db.Column(db.Integer, db.ForeignKey('local_listing.id', ondelete='CASCADE'), primary_key=True)
+    viewer_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), primary_key=True)
 
 
 class LocalListingDocument(db.Model):

@@ -110,3 +110,40 @@ def test_india_search_falls_back_without_forwarding_identity(market, monkeypatch
     assert provider.call_count == 2
     assert provider.call_args.args[0] == local_market_bp.INDIASEARCH_PROVIDERS[1][0]
     assert provider.call_args.kwargs['params'] == {'q': 'India', 'filter': 'all', 'limit': 20}
+
+
+def test_professional_profiles_visibility_search_and_unique_visits(market):
+    client, actor = market
+    listings = '/api/business/local/listings'
+    fields = {'category': 'Software engineer', 'name': 'Asha Digital', 'city': 'Pune',
+              'description': 'Web development', 'dailyPaise': 345_000,
+              'skills': 'React and Python', 'availability': 'Weekdays',
+              'portfolio': ['https://example.com/work'], 'publicRequested': False}
+    assert client.post(listings, json={**fields, 'portfolio': ['javascript:alert(1)']}).status_code == 400
+    created = client.post(listings, json=fields)
+    assert created.status_code == 201
+    listing = created.json['listing']['id']
+    path = f'{listings}/{listing}'
+    pdf = b'%PDF-1.7\nPrivate identity for testing\n'
+    assert client.post(f'{path}/review', data={'identity': (BytesIO(pdf), 'id.pdf')}).status_code == 200
+    actor['admin'] = 'reviewer@example.test'
+    assert client.patch(f'/api/admin/local/listings/{listing}', json={'decision': 'approved'}).status_code == 200
+
+    actor['user'] = 2
+    assert client.get(path).status_code == 404
+    assert client.patch(path, json={'publicRequested': True}).status_code == 404
+    actor['user'] = 1
+    assert client.patch(path, json={'publicRequested': True}).json['listing']['active'] is True
+    actor['user'] = 2
+    result = client.get(listings, query_string={'group': 'all', 'q': 'hire software engineer React', 'city': 'pun'}).json
+    assert len(result['listings']) == 1
+    assert result['listings'][0]['details']['portfolio'] == fields['portfolio']
+    assert result['listings'][0]['dailyPaise'] == fields['dailyPaise']
+    assert 'visitors' not in result['listings'][0]
+    for _ in range(2):
+        assert client.post(path).status_code == 200
+    actor['user'] = 1
+    assert client.get(path).json['listing']['visitors'] == 1
+    assert client.patch(path, json={**fields, 'dailyPaise': 123_000}).json['listing']['dailyPaise'] == 123_000
+    actor['user'] = 2
+    assert client.post(path).status_code == 404

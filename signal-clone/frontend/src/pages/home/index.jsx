@@ -2132,16 +2132,6 @@ export const Home = () => {
             nav.setSocialDeepLink({ type: 'post', id: item.id });
             return;
         }
-        if (type === 'community' && item.type === 'channel') {
-            nav.setShowReels(false);
-            nav.setShowPodlive(false);
-            nav.setShowAiChat(false);
-            nav.setShowSmartSpace(false);
-            nav.setShowSaskatAI(false);
-            nav.setShowSocial(true);
-            nav.setSocialDeepLink({ type: 'channel', id: item.id });
-            return;
-        }
         if (type === 'community') {
             groups.setSearchModalTab('discover_groups');
             groups.setGroupSearchQuery(item.name);

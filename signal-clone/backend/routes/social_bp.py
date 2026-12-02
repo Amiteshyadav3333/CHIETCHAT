@@ -13,7 +13,7 @@ from urllib.parse import urlparse
 
 from models import (
     db, User, Follow, Reel, SocialPost, SocialPostLike, SocialPostShare, SocialPostComment, SocialPostCommentVote, SocialPollVote,
-    Channel, ChannelMembership, CommentReply, Status, UserReport, ProfileFollowRequest, AffiliateProductTag, Block
+    SocialPostView, SocialProfileVisit, CommentReply, Status, UserReport, ProfileFollowRequest, AffiliateProductTag, Block
 )
 from utils import (
     get_current_user_id, get_json_data, iso_utc, serialize_user,
@@ -21,6 +21,7 @@ from utils import (
     MediaStorageUnavailable,
     validate_upload,
 )
+from profile_views import record_unique_view
 from content_moderation import ModerationUnavailable, reject_adult_content
 from features.social.feed import rank_public_posts
 from service_gateway import call_social_feed_ranker, call_social_poll_results, call_social_poll_vote
@@ -38,7 +39,6 @@ COMMENT_MAX_LIMIT = 100
 MAX_POST_CAPTION_LENGTH = 1000
 MAX_COMMENT_LENGTH = 1000
 MAX_COMMENT_DEPTH = 8
-MAX_CHANNEL_QUERY_LENGTH = 100
 FREE_DAILY_POST_LIMIT = 3
 MAX_POST_IMAGES = 4
 FEED_CANDIDATE_BATCH_SIZE = 500
@@ -110,6 +110,38 @@ def media_type_for(filename):
         return None
     return 'image' if extension in IMAGE_EXTENSIONS else 'video'
 
+def has_social_block(first, second):
+    return Block.query.filter(or_(
+        and_(Block.blocker_id == first, Block.blocked_id == second),
+        and_(Block.blocker_id == second, Block.blocked_id == first),
+    )).first() is not None
+
+
+def can_view_social_post(post, viewer_id):
+    if not post or post.channel_id is not None:
+        return False
+    if post.user_id == viewer_id:
+        return True
+    return not has_social_block(viewer_id, post.user_id) and (
+        not post.user.is_profile_private or Follow.query.filter_by(
+            follower_id=viewer_id, followed_id=post.user_id,
+        ).first() is not None
+    )
+
+
+@social_bp.before_request
+def hide_retired_space_content():
+    args = request.view_args or {}
+    if args.get('post_id') is not None:
+        post = db.session.get(SocialPost, args['post_id'])
+        if post and post.channel_id is not None:
+            return jsonify(error='Post not found.'), 404
+    if 'comment_id' in args and SocialPostComment.query.join(SocialPost).filter(
+        SocialPostComment.id == args['comment_id'], SocialPost.channel_id.is_not(None),
+    ).first():
+        return jsonify(error='Comment not found.'), 404
+
+
 def serialize_post(post, current_user_id, feed_context=None):
     feed_context = feed_context or {}
     is_liked = post.id in feed_context['liked_ids'] if 'liked_ids' in feed_context else SocialPostLike.query.filter_by(post_id=post.id, user_id=current_user_id).first() is not None
@@ -126,7 +158,7 @@ def serialize_post(post, current_user_id, feed_context=None):
         }
     # Original post data if this is a retweet
     original_post = None
-    if post.retweet_of_id and post.retweet_of:
+    if post.retweet_of_id and can_view_social_post(post.retweet_of, current_user_id):
         orig = post.retweet_of
         orig_user = serialize_user(orig.user, viewer_id=current_user_id)
         original_likes = feed_context.get('like_counts', {}).get(orig.id)
@@ -143,6 +175,8 @@ def serialize_post(post, current_user_id, feed_context=None):
             "articleTitle": orig.article_title or "",
             "createdAt": iso_utc(orig.created_at),
             "user": orig_user,
+            "viewsCount": orig.views_count or 0,
+            "videoViewsCount": orig.video_views_count or 0,
             "likesCount": original_likes if original_likes is not None else len(orig.likes),
             "commentsCount": original_comments if original_comments is not None else len(orig.comments),
             "retweetCount": feed_context.get('retweet_counts', {}).get(orig.id, 0) if 'retweet_counts' in feed_context else SocialPost.query.filter_by(retweet_of_id=orig.id).count()
@@ -192,6 +226,7 @@ def serialize_post(post, current_user_id, feed_context=None):
         ,"linkUrl": post.link_url or ""
         ,"isMonetized": bool(post.is_monetized)
         ,"viewsCount": post.views_count or 0
+        ,"videoViewsCount": post.video_views_count or 0
         ,"earningsPaise": post.earnings_paise or 0 if post.user_id == current_user_id else None
     }
 
@@ -267,42 +302,6 @@ def serialize_reply(reply, current_user_id=None):
         "user": serialize_user(reply.user, viewer_id=current_user_id)
     }
 
-def get_channel_role(channel, user_id):
-    if channel.owner_id == user_id:
-        return 'owner'
-    membership = ChannelMembership.query.filter_by(channel_id=channel.id, user_id=user_id).first()
-    if membership:
-        return membership.status
-    return 'none'
-
-def serialize_channel(channel, current_user_id, include_pending=False):
-    approved_count = ChannelMembership.query.filter_by(channel_id=channel.id, status='approved').count()
-    pending_count = ChannelMembership.query.filter_by(channel_id=channel.id, status='pending').count()
-    payload = {
-        "id": channel.id,
-        "name": channel.name,
-        "description": channel.description or "",
-        "coverUrl": channel.cover_url,
-        "createdAt": iso_utc(channel.created_at),
-        "owner": serialize_user(channel.owner, viewer_id=current_user_id),
-        "subscriberCount": approved_count,
-        "pendingCount": pending_count if channel.owner_id == current_user_id else 0,
-        "role": get_channel_role(channel, current_user_id),
-        "canPost": channel.owner_id == current_user_id or get_channel_role(channel, current_user_id) == 'approved'
-    }
-    if include_pending and channel.owner_id == current_user_id:
-        pending = ChannelMembership.query.filter_by(channel_id=channel.id, status='pending').order_by(
-            ChannelMembership.created_at.asc()
-        ).limit(100).all()
-        payload["pendingRequests"] = [{
-            "id": item.id,
-            "createdAt": iso_utc(item.created_at),
-            "user": serialize_user(item.user, viewer_id=current_user_id)
-        } for item in pending]
-    return payload
-
-# ─── POSTS ────────────────────────────────────────────────────────────────────
-
 @social_bp.route('/api/social/posts', methods=['GET'])
 def get_social_posts():
     user_id = get_current_user_id()
@@ -310,6 +309,8 @@ def get_social_posts():
         return jsonify({"error": "Unauthorized"}), 401
 
     feed = request.args.get('feed', 'all')
+    if feed not in {'all', 'news', 'community'}:
+        return jsonify(error='Select For You, News, or Community.'), 400
     followed_ids = [f.followed_id for f in Follow.query.filter_by(follower_id=user_id).all()]
     blocked_rows = Block.query.filter(or_(Block.blocker_id == user_id, Block.blocked_id == user_id)).all()
     blocked_ids = {row.blocked_id if row.blocker_id == user_id else row.blocker_id for row in blocked_rows}
@@ -317,6 +318,7 @@ def get_social_posts():
         joinedload(SocialPost.user), joinedload(SocialPost.retweet_of).joinedload(SocialPost.user),
     ).join(User, SocialPost.user_id == User.id).filter(
         SocialPost.channel_id.is_(None),
+        ~SocialPost.retweet_of.has(SocialPost.channel_id.is_not(None)),
         or_(User.is_profile_private.is_(False), User.id == user_id, User.id.in_(followed_ids) if followed_ids else User.id == user_id),
     )
     if blocked_ids:
@@ -328,11 +330,6 @@ def get_social_posts():
     # The For You timeline is the public Social timeline: include every
     # non-channel post format. Dedicated News and Community tabs remain
     # available as focused views, while private profiles stay protected above.
-    if feed == 'following':
-        if not followed_ids:
-            return jsonify([])
-        query = query.filter(SocialPost.user_id.in_(followed_ids))
-
     limit = bounded_limit(FEED_DEFAULT_LIMIT, FEED_MAX_LIMIT)
     try:
         cursor_state = decode_feed_cursor(request.args.get('cursor'), user_id, feed)
@@ -540,13 +537,8 @@ def create_social_post():
         return jsonify({"error": "A poll needs at least two options"}), 400
     if post_kind != 'article' and len(caption) > MAX_POST_CAPTION_LENGTH:
         return jsonify({"error": f"Caption must be {MAX_POST_CAPTION_LENGTH} characters or less"}), 400
-    channel_id = request.form.get('channelId')
-    channel = None
-    if channel_id:
-        channel = db.get_or_404(Channel, int(channel_id))
-        role = get_channel_role(channel, user_id)
-        if role not in {'owner', 'approved'}:
-            return jsonify({"error": "Channel approval required before posting"}), 403
+    if request.form.get('channelId'):
+        return jsonify(error='Social Spaces is no longer available.'), 410
 
     if post_kind != 'article':
         # Serialize quota checks per user in PostgreSQL so parallel requests
@@ -622,7 +614,7 @@ def create_social_post():
 
     post = SocialPost(
         user_id=user_id,
-        channel_id=channel.id if channel else None,
+        channel_id=None,
         caption=caption,
         media_url=media_url,
         media_type=media_type,
@@ -644,6 +636,28 @@ def create_social_post():
     db.session.commit()
     return jsonify(serialize_post(post, user_id)), 201
 
+@social_bp.post('/api/social/posts/<int:post_id>/views')
+def record_post_view(post_id):
+    viewer_id = get_current_user_id()
+    if not viewer_id:
+        return jsonify(error='Unauthorized'), 401
+    post = db.session.get(SocialPost, post_id)
+    if not can_view_social_post(post, viewer_id) or post.retweet_of_id is not None:
+        return jsonify(error='Post not found.'), 404
+
+    body = request.get_json(silent=True)
+    kind = body.get('kind') if isinstance(body, dict) else None
+    if kind not in ('post', 'video') or (kind == 'video' and not any(item['type'] == 'video' for item in post_media_items(post))):
+        return jsonify(error='Invalid view type.'), 400
+    if viewer_id != post.user_id:
+        for view_kind in ('post', 'video') if kind == 'video' else ('post',):
+            if record_unique_view(SocialPostView, post_id=post.id, viewer_id=viewer_id, kind=view_kind):
+                column = SocialPost.views_count if view_kind == 'post' else SocialPost.video_views_count
+                SocialPost.query.filter_by(id=post_id).update({column: func.coalesce(column, 0) + 1}, synchronize_session=False)
+        db.session.commit()
+    return jsonify(viewsCount=post.views_count or 0, videoViewsCount=post.video_views_count or 0)
+
+
 @social_bp.route('/api/social/posts/<int:post_id>/analytics', methods=['GET'])
 def social_post_analytics(post_id):
     user_id = get_current_user_id()
@@ -655,7 +669,7 @@ def social_post_analytics(post_id):
     if premium_tier(post.user) < 1:
         return jsonify({"error": "Social post analytics are included with Basic, Medium, and Max plans", "code": "PREMIUM_TIER_REQUIRED", "requiredTier": 1}), 403
     return jsonify({
-        "views": post.views_count or 0, "likes": len(post.likes),
+        "views": post.views_count or 0, "videoViews": post.video_views_count or 0, "likes": len(post.likes),
         "comments": len(post.comments), "reposts": len(post.retweets),
         "shares": post.share_count or 0,
         "engagement": len(post.likes) + len(post.comments) + len(post.retweets) + (post.share_count or 0),
@@ -703,6 +717,9 @@ def retweet_post(post_id):
     if original.retweet_of_id:
         post_id = original.retweet_of_id
         original = db.get_or_404(SocialPost, post_id)
+
+    if not can_view_social_post(original, user_id):
+        return jsonify(error='Post not found.'), 404
 
     # Toggle retweet
     existing = SocialPost.query.filter_by(retweet_of_id=post_id, user_id=user_id).first()
@@ -1046,6 +1063,8 @@ def get_user_profile(profile_user_id):
         return jsonify({"error": "Unauthorized"}), 401
 
     profile_user = db.get_or_404(User, profile_user_id)
+    if has_social_block(current_user_id, profile_user_id):
+        return jsonify(error='Profile not found.'), 404
     followers_count = Follow.query.filter_by(followed_id=profile_user_id).count()
     following_count = Follow.query.filter_by(follower_id=profile_user_id).count()
     posts_count = SocialPost.query.filter_by(user_id=profile_user_id, channel_id=None, retweet_of_id=None).count()
@@ -1062,13 +1081,28 @@ def get_user_profile(profile_user_id):
     user_data["bio"] = profile_user.bio or ""
     user_data["websiteUrl"] = profile_user.website_url or ""
     user_data["joinedAt"] = iso_utc(profile_user.created_at)
+    if current_user_id == profile_user_id:
+        user_data["profileVisitors"] = SocialProfileVisit.query.filter_by(profile_id=profile_user_id).count()
+    elif can_view_private_profile:
+        record_unique_view(SocialProfileVisit, profile_id=profile_user_id, viewer_id=current_user_id)
+        db.session.commit()
 
-    posts = SocialPost.query.filter_by(user_id=profile_user_id, channel_id=None).order_by(SocialPost.created_at.desc()).limit(30).all() if can_view_private_profile else []
+    posts = []
+    before_id = request.args.get('before', type=int)
+    if can_view_private_profile:
+        query = SocialPost.query.filter(
+            SocialPost.user_id == profile_user_id, SocialPost.channel_id.is_(None),
+            ~SocialPost.retweet_of.has(SocialPost.channel_id.is_not(None)),
+        )
+        if before_id is not None and 0 < before_id < 2**31:
+            query = query.filter(SocialPost.id < before_id)
+        posts = query.order_by(SocialPost.id.desc()).limit(31).all()
     return jsonify({
         "user": user_data,
-        "posts": [serialize_post(p, current_user_id) for p in posts],
+        "posts": [serialize_post(p, current_user_id) for p in posts[:30]],
+        "nextPostCursor": posts[29].id if len(posts) > 30 else None,
         "privateProfileLocked": not can_view_private_profile,
-    })
+    }), 200, {"Cache-Control": "private, no-store"}
 
 
 @social_bp.route('/api/social/users/<int:profile_user_id>/<string:relationship>', methods=['GET'])
@@ -1107,99 +1141,3 @@ def report_social_post(post_id):
     db.session.add(UserReport(reporter_id=user_id, reported_id=post.user_id, reason=reason, content_type='social_post', content_id=post.id))
     db.session.commit()
     return jsonify({"message": "Report submitted for review"}), 201
-
-# ─── CHANNELS ─────────────────────────────────────────────────────────────────
-
-@social_bp.route('/api/social/channels', methods=['GET'])
-def get_channels():
-    user_id = get_current_user_id()
-    if not user_id:
-        return jsonify({"error": "Unauthorized"}), 401
-    query = request.args.get('q', '').strip()
-    if len(query) > MAX_CHANNEL_QUERY_LENGTH:
-        return jsonify({"error": f"Search must be {MAX_CHANNEL_QUERY_LENGTH} characters or less"}), 400
-    channels_query = Channel.query
-    if query:
-        channels_query = channels_query.filter(or_(Channel.name.ilike(f"%{query}%"), Channel.description.ilike(f"%{query}%")))
-    channels = channels_query.order_by(Channel.created_at.desc()).limit(
-        bounded_limit(FEED_DEFAULT_LIMIT, FEED_MAX_LIMIT)
-    ).all()
-    return jsonify([serialize_channel(channel, user_id) for channel in channels])
-
-@social_bp.route('/api/social/channels', methods=['POST'])
-def create_channel():
-    user_id = get_current_user_id()
-    if not user_id:
-        return jsonify({"error": "Unauthorized"}), 401
-    name = request.form.get('name', '').strip()
-    description = request.form.get('description', '').strip()
-    if not name:
-        return jsonify({"error": "Channel name is required"}), 400
-    if len(name) > 120:
-        return jsonify({"error": "Channel name must be 120 characters or less"}), 400
-    if len(description) > 500:
-        return jsonify({"error": "Channel description must be 500 characters or less"}), 400
-    cover_url = None
-    if 'cover' in request.files and request.files['cover'].filename:
-        filename = secure_filename(request.files['cover'].filename)
-        if media_type_for(filename) != 'image':
-            return jsonify({"error": "Cover must be an image"}), 400
-        try:
-            cover_url = upload_to_cloudinary(request.files['cover'], folder='chietchat/channels', resource_type='image')
-        except ValueError as error:
-            return jsonify({'error': str(error)}), 400
-    channel = Channel(owner_id=user_id, name=name, description=description, cover_url=cover_url)
-    db.session.add(channel)
-    db.session.commit()
-    return jsonify(serialize_channel(channel, user_id, include_pending=True)), 201
-
-@social_bp.route('/api/social/channels/<int:channel_id>', methods=['GET'])
-def get_channel(channel_id):
-    user_id = get_current_user_id()
-    if not user_id:
-        return jsonify({"error": "Unauthorized"}), 401
-    channel = db.get_or_404(Channel, channel_id)
-    posts = SocialPost.query.filter_by(channel_id=channel.id).order_by(SocialPost.created_at.desc()).limit(
-        bounded_limit(FEED_DEFAULT_LIMIT, FEED_MAX_LIMIT)
-    ).all()
-    return jsonify({
-        "channel": serialize_channel(channel, user_id, include_pending=True),
-        "posts": [serialize_post(post, user_id) for post in posts]
-    })
-
-@social_bp.route('/api/social/channels/<int:channel_id>/subscribe', methods=['POST'])
-def request_channel_subscription(channel_id):
-    user_id = get_current_user_id()
-    if not user_id:
-        return jsonify({"error": "Unauthorized"}), 401
-    channel = db.get_or_404(Channel, channel_id)
-    if channel.owner_id == user_id:
-        return jsonify({"role": "owner"})
-    membership = ChannelMembership.query.filter_by(channel_id=channel_id, user_id=user_id).first()
-    if membership:
-        if membership.status == 'rejected':
-            membership.status = 'pending'
-            db.session.commit()
-        return jsonify({"role": membership.status})
-    membership = ChannelMembership(channel_id=channel_id, user_id=user_id, status='pending')
-    db.session.add(membership)
-    db.session.commit()
-    create_notification(channel.owner_id, user_id, 'channel_request', f"requested to join {channel.name}", channel.id)
-    return jsonify({"role": "pending"})
-
-@social_bp.route('/api/social/channels/<int:channel_id>/members/<int:membership_id>', methods=['POST'])
-def review_channel_subscription(channel_id, membership_id):
-    user_id = get_current_user_id()
-    if not user_id:
-        return jsonify({"error": "Unauthorized"}), 401
-    channel = db.get_or_404(Channel, channel_id)
-    if channel.owner_id != user_id:
-        return jsonify({"error": "Only channel owner can approve requests"}), 403
-    action = get_json_data().get('action')
-    if action not in {'approve', 'reject'}:
-        return jsonify({"error": "action must be approve or reject"}), 400
-    membership = ChannelMembership.query.filter_by(id=membership_id, channel_id=channel_id).first_or_404()
-    membership.status = 'approved' if action == 'approve' else 'rejected'
-    db.session.commit()
-    create_notification(membership.user_id, user_id, 'channel_request', f"your {channel.name} request was {membership.status}", channel.id)
-    return jsonify(serialize_channel(channel, user_id, include_pending=True))

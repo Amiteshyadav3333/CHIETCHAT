@@ -18,3 +18,6 @@
 .lm-form label { display: grid; min-width: 0; gap: 4px; }
 .lm-form input { min-width: 0; }
 .lm-filter input { flex: 1 1 170px; min-width: 0; }
+.lm-profile-details { display: grid; gap: 6px; margin-block: 8px; }
+.lm-profile-details dt { font-size: .82rem; font-weight: 700; color: #9dbdc9; }
+.lm-profile-details dd, .lm-panel li { overflow-wrap: anywhere; }

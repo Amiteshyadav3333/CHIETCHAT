@@ -3,7 +3,7 @@ from sqlalchemy import or_
 from werkzeug.utils import secure_filename
 import json
 import secrets
-from models import db, User, PendingRegistration, Block, Follow, ProfileFollowRequest, ProfileAudienceAvatar, Notification, Chat, ChatParticipant, Message, Reel, SocialPost, Channel
+from models import db, User, PendingRegistration, Block, Follow, ProfileFollowRequest, ProfileAudienceAvatar, Notification, Chat, ChatParticipant, Message, Reel, SocialPost
 from extensions import socketio
 from utils import (
     get_current_user_id, get_contact_user_ids, serialize_user, get_json_data,
@@ -38,7 +38,12 @@ def global_search():
         or_(Reel.caption.ilike(pattern), Reel.category.ilike(pattern), Reel.music_name.ilike(pattern), User.username.ilike(pattern), User.platform_id.ilike(pattern))
     ).order_by(Reel.created_at.desc()).limit(8).all()
 
-    posts = SocialPost.query.filter(
+    follows = db.select(Follow.followed_id).where(Follow.follower_id == user_id)
+    blocked = Block.query.filter(or_(Block.blocker_id == user_id, Block.blocked_id == user_id))
+    blocked_ids = {item.blocked_id if item.blocker_id == user_id else item.blocker_id for item in blocked}
+    posts = SocialPost.query.join(User, SocialPost.user_id == User.id).filter(
+        or_(User.is_profile_private.is_(False), User.id == user_id, User.id.in_(follows)),
+        User.id.notin_(blocked_ids),
         SocialPost.channel_id.is_(None),
         SocialPost.retweet_of_id.is_(None),
         or_(SocialPost.caption.ilike(pattern), SocialPost.article_title.ilike(pattern), SocialPost.title.ilike(pattern), SocialPost.link_url.ilike(pattern))
@@ -48,10 +53,6 @@ def global_search():
         Chat.is_group.is_(True), Chat.is_public.is_(True),
         or_(Chat.name.ilike(pattern), Chat.description.ilike(pattern), Chat.group_username.ilike(pattern))
     ).order_by(Chat.name.asc()).limit(6).all()
-    channels = Channel.query.filter(
-        or_(Channel.name.ilike(pattern), Channel.description.ilike(pattern))
-    ).order_by(Channel.created_at.desc()).limit(6).all()
-
     from routes.reels_bp import serialize_reel
     from routes.social_bp import serialize_post
 
@@ -69,9 +70,6 @@ def global_search():
         "communities": [
             {"id": item.id, "name": item.name or "Community", "description": item.description or "", "avatar": item.avatar, "type": "group", "username": item.group_username}
             for item in public_groups
-        ] + [
-            {"id": item.id, "name": item.name, "description": item.description or "", "avatar": item.cover_url, "type": "channel"}
-            for item in channels
         ],
     })
 

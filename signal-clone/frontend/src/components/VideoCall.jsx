@@ -1,3 +1,4 @@
+import { applyCallQuality, updateCallQuality } from '../features/calls/mediaPolicy';
 import React, { useState, useEffect, useRef, useContext } from 'react';
 import { AudioPlayer, AvatarPlaceholder, ControlBtn, LocalVideo, RemoteVideo } from './CallMediaPrimitives';
 import { SocketContext } from '../context/SocketContext';
@@ -300,6 +301,7 @@ const VideoCallModal = ({
             socket.emit('leave_call', { chatId: activeChat?.id, userId: user?.id });
             Object.values(peersRef.current).forEach(p => {
                 clearTimeout(p.pc?._disconnectTimer);
+                clearInterval(p.pc?._qualityInterval);
                 p.pc?.close();
             });
             streamRef.current?.getTracks().forEach(t => t.stop());
@@ -419,44 +421,6 @@ const VideoCallModal = ({
     }, [isVoiceCancellationOn]);
 
 
-    const setMediaBitrates = async (pc) => {
-        if (pc.isSettingBitrates) return;
-        pc.isSettingBitrates = true;
-        try {
-            const senders = pc.getSenders();
-            for (const sender of senders) {
-                if (!sender.track) continue;
-                try {
-                    const parameters = sender.getParameters();
-                    if (!parameters.encodings || parameters.encodings.length === 0) continue;
-                    if (sender.track.kind === 'video') {
-                        // Mesh calls upload one copy per peer. Keep total upload
-                        // bounded so adding people does not kill the connection.
-                        const participantCount = Object.keys(peersRef.current).length + 1;
-                        parameters.encodings[0].maxBitrate =
-                            participantCount <= 2 ? 900000 :
-                            participantCount <= 4 ? 600000 : 350000;
-                        parameters.encodings[0].maxFramerate = participantCount <= 4 ? 24 : 18;
-                        parameters.encodings[0].scaleResolutionDownBy = participantCount >= 5 ? 1.5 : 1.0;
-                        if ('degradationPreference' in parameters) {
-                            parameters.degradationPreference = 'balanced';
-                        }
-                    } else if (sender.track.kind === 'audio') {
-                        // 64 kbps Opus — crystal clear voice, minimal latency
-                        parameters.encodings[0].maxBitrate = 64000;
-                    }
-                    await sender.setParameters(parameters);
-                } catch (senderErr) {
-                    console.warn(`Failed to set parameters for ${sender.track.kind} sender:`, senderErr);
-                }
-            }
-        } catch (err) {
-            console.warn("Failed to set media bitrates:", err);
-        } finally {
-            pc.isSettingBitrates = false;
-        }
-    };
-
     const createPeer = (remoteSocketId, remoteUserId, stream, isInitiator) => {
         if (peersRef.current[remoteSocketId]) return peersRef.current[remoteSocketId].pc;
 
@@ -524,13 +488,30 @@ const VideoCallModal = ({
             }
         };
 
+        let quality = { level: 0, goodSamples: 0 };
+        let sampling = false;
+        const sampleMedia = async () => {
+            if (sampling || pc.connectionState !== 'connected') return;
+            sampling = true;
+            try {
+                const stats = await pc.getStats();
+                if (pc.connectionState !== 'connected') return;
+                quality = updateCallQuality(quality, stats, Object.keys(peersRef.current).length);
+                await applyCallQuality(pc, quality.level, screenTrackRef.current);
+            } catch {
+                // Browsers can reject a sample during renegotiation.
+            } finally {
+                sampling = false;
+            }
+        };
         pc.onconnectionstatechange = () => {
+            clearInterval(pc._qualityInterval);
             console.log("WebRTC Connection State changed to:", pc.connectionState);
             if (pc.connectionState === 'connected') {
                 pc._restartAttempts = 0;
                 clearTimeout(pc._disconnectTimer);
-                // Apply bitrate limits AFTER full SDP negotiation so getParameters() returns encodings
-                setTimeout(() => setMediaBitrates(pc), 1000);
+                sampleMedia();
+                pc._qualityInterval = setInterval(sampleMedia, 2500);
             } else if (pc.connectionState === 'failed') {
                 if ((pc._restartAttempts || 0) < 2) {
                     pc._restartAttempts = (pc._restartAttempts || 0) + 1;
@@ -570,11 +551,6 @@ const VideoCallModal = ({
             ...prev,
             [remoteSocketId]: peerItem
         }));
-        setTimeout(() => {
-            Object.values(peersRef.current).forEach(({ pc: activePc }) => {
-                if (activePc.connectionState === 'connected') setMediaBitrates(activePc);
-            });
-        }, 1500);
 
         if (isInitiator) {
             pc.onnegotiationneeded = () => negotiate(false);
@@ -585,15 +561,12 @@ const VideoCallModal = ({
 
     const removePeer = (socketId) => {
         clearTimeout(peersRef.current[socketId]?.pc?._disconnectTimer);
+        clearInterval(peersRef.current[socketId]?.pc?._qualityInterval);
         peersRef.current[socketId]?.pc?.close();
         setPeers(prev => { const next = { ...prev }; delete next[socketId]; return next; });
         delete peersRef.current[socketId];
         if (mainView === socketId) setMainView('remote');
-        setTimeout(() => {
-            Object.values(peersRef.current).forEach(({ pc }) => {
-                if (pc.connectionState === 'connected') setMediaBitrates(pc);
-            });
-        }, 250);
+
     };
 
     const switchToVideo = async () => {
@@ -610,7 +583,7 @@ const VideoCallModal = ({
             let videoStream;
             try {
                 videoStream = await navigator.mediaDevices.getUserMedia({
-                    video: { width: { ideal: 960, max: 1280 }, height: { ideal: 540, max: 720 }, frameRate: { ideal: 24, max: 24 }, facingMode: facingModeRef.current },
+                    video: callMediaConstraints('video', facingModeRef.current).video,
                     audio: false
                 });
             } catch (err) {
@@ -703,12 +676,7 @@ const VideoCallModal = ({
             let nextStream;
             try {
                 nextStream = await navigator.mediaDevices.getUserMedia({
-                    video: {
-                        width: { ideal: 1280, max: 1920 },
-                        height: { ideal: 720, max: 1080 },
-                        frameRate: { ideal: 30 },
-                        facingMode: { ideal: nextFacingMode }
-                    },
+                    video: callMediaConstraints('video', nextFacingMode).video,
                     audio: false
                 });
             } catch (err) {

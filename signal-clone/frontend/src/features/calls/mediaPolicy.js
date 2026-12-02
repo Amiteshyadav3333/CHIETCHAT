@@ -1,32 +1,25 @@
-const preferCodec = (sdp, kind, name) => {
-    const lines = sdp.split('\r\n');
-    const mediaIndex = lines.findIndex(line => line.startsWith(`m=${kind}`));
-    if (mediaIndex < 0) return sdp;
-    const payloadTypes = [];
-    lines.forEach(line => {
-        const match = line.match(/^a=rtpmap:(\d+) ([^/]+)\//);
-        if (match && match[2].toLowerCase() === name.toLowerCase()) payloadTypes.push(match[1]);
-    });
-    if (!payloadTypes.length) return sdp;
-    const mediaParts = lines[mediaIndex].split(' ');
-    const current = mediaParts.slice(3);
-    lines[mediaIndex] = [
-        ...mediaParts.slice(0, 3),
-        ...payloadTypes.filter(type => current.includes(type)),
-        ...current.filter(type => !payloadTypes.includes(type)),
-    ].join(' ');
-    return lines.join('\r\n');
-};
-
-const addOpusParameters = sdp => sdp.replace(/a=fmtp:(\d+) (.*opus.*)/gi, (_, payloadType, parameters) => {
-    let result = parameters;
-    if (!result.includes('stereo=')) result += ';stereo=0';
-    if (!result.includes('useinbandfec=')) result += ';useinbandfec=1';
-    if (!result.includes('maxaveragebitrate=')) result += ';maxaveragebitrate=64000';
-    return `a=fmtp:${payloadType} ${result}`;
-});
-
-export const optimizeCallSdp = sdp => addOpusParameters(preferCodec(preferCodec(sdp, 'video', 'VP9'), 'audio', 'opus'));
+// Opus fmtp uses the payload number, not the codec name. Only change the
+// parameters of Opus inside its audio media section.
+export const optimizeCallSdp = sdp => sdp.split(/(?=^m=)/m).map(section => {
+    if (!section.startsWith('m=audio ')) return section;
+    const opus = section.match(/^a=rtpmap:(\d+) opus\//im);
+    if (!opus) return section;
+    const prefix = `a=fmtp:${opus[1]} `;
+    const newline = section.includes('\r\n') ? '\r\n' : '\n';
+    const lines = section.split(newline);
+    const fmtp = lines.findIndex(line => line.startsWith(prefix));
+    const parameters = new Map(
+        (fmtp < 0 ? [] : lines[fmtp].slice(prefix.length).split(';').filter(Boolean))
+            .map(item => item.trim().split('=')),
+    );
+    parameters.set('stereo', '0');
+    parameters.set('useinbandfec', '1');
+    parameters.set('maxaveragebitrate', '64000');
+    const line = prefix + [...parameters].map(([key, value]) => value === undefined ? key : `${key}=${value}`).join(';');
+    if (fmtp < 0) lines.splice(lines.findIndex(line => line.startsWith(opus[0])) + 1, 0, line);
+    else lines[fmtp] = line;
+    return lines.join(newline);
+}).join('');
 
 export const callMediaConstraints = (callType, facingMode = 'user') => {
     const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
@@ -35,3 +28,48 @@ export const callMediaConstraints = (callType, facingMode = 'user') => {
         video: { width: { ideal: 960, max: 1280 }, height: { ideal: 540, max: 720 }, frameRate: { ideal: 24, max: 24 }, facingMode },
     };
 };
+
+const videoProfiles = [
+    { maxBitrate: 850000, maxFramerate: 24, scaleResolutionDownBy: 1 },
+    { maxBitrate: 450000, maxFramerate: 18, scaleResolutionDownBy: 1.5 },
+    { maxBitrate: 200000, maxFramerate: 12, scaleResolutionDownBy: 2 },
+];
+
+export function updateCallQuality(state, stats, peerCount) {
+    const reports = [...stats.values()];
+    const selectedId = reports.find(row => row.type === 'transport' && row.selectedCandidatePairId)?.selectedCandidatePairId;
+    const pair = stats.get(selectedId) || reports.find(row => row.type === 'candidate-pair' && row.nominated && row.state === 'succeeded');
+    const capacity = pair?.availableOutgoingBitrate;
+    const rtt = pair?.currentRoundTripTime;
+    const video = reports.filter(row => row.type === 'outbound-rtp' && (row.kind || row.mediaType) === 'video' && row.active !== false);
+    const cpuLimited = video.some(row => row.qualityLimitationReason === 'cpu');
+    const bandwidthLimited = video.some(row => row.qualityLimitationReason === 'bandwidth');
+    const audioJitter = reports.some(row => row.type === 'remote-inbound-rtp' && (row.kind || row.mediaType) === 'audio' && row.jitter > 0.06);
+    const minimum = peerCount >= 4 ? 2 : peerCount > 1 ? 1 : 0;
+    const level = Math.max(state.level, minimum);
+    const congested = cpuLimited || bandwidthLimited || audioJitter || rtt > 0.4 ||
+        (Number.isFinite(capacity) && capacity < videoProfiles[level].maxBitrate + 100000);
+    if (congested) return { level: Math.min(2, level + 1), goodSamples: 0 };
+    if (level === minimum || !Number.isFinite(capacity) || rtt > 0.25 ||
+        capacity < videoProfiles[level - 1].maxBitrate * 1.3 + 100000) {
+        return { level, goodSamples: 0 };
+    }
+    return state.goodSamples >= 2 ? { level: level - 1, goodSamples: 0 } : { level, goodSamples: state.goodSamples + 1 };
+}
+
+export async function applyCallQuality(pc, level, screenTrack) {
+    await Promise.allSettled(pc.getSenders().map(async sender => {
+        if (!sender.track) return;
+        const parameters = sender.getParameters();
+        const encoding = parameters.encodings?.[0];
+        if (!encoding) return;
+        const profile = sender.track.kind === 'audio' ? { maxBitrate: 64000 } : { ...videoProfiles[level] };
+        if (screenTrack && sender.track === screenTrack) {
+            profile.maxFramerate = Math.min(profile.maxFramerate, 15);
+            profile.scaleResolutionDownBy = Math.min(profile.scaleResolutionDownBy, 1.5);
+        }
+        if (Object.entries(profile).every(([key, value]) => encoding[key] === value)) return;
+        Object.assign(encoding, profile);
+        await sender.setParameters(parameters);
+    }));
+}

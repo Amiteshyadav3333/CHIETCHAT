@@ -1,3 +1,4 @@
+import { callMediaConstraints } from '../../../features/calls/mediaPolicy';
 import { useState, useRef, useEffect, useCallback } from 'react';
 
 export const useCallManager = ({ socket, user, chats, activeChat, setActiveChat, openChat = setActiveChat, fetchChats }) => {
@@ -19,15 +20,7 @@ export const useCallManager = ({ socket, user, chats, activeChat, setActiveChat,
             return null;
         }
         try {
-            const permissionStream = await navigator.mediaDevices.getUserMedia({
-                audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-                video: type === 'voice' ? false : {
-                    facingMode: 'user',
-                    width: { ideal: 960, max: 1280 },
-                    height: { ideal: 540, max: 720 },
-                    frameRate: { ideal: 24, max: 30 }
-                }
-            });
+            const permissionStream = await navigator.mediaDevices.getUserMedia(callMediaConstraints(type));
             return permissionStream;
         } catch (err) {
             const device = type === 'voice' ? 'microphone' : 'camera and microphone';

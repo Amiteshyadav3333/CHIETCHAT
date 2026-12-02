@@ -1,6 +1,6 @@
 import React from 'react';
 import AvatarZoom from '../../../components/AvatarZoom';
-import { ChatBubbleLeftRightIcon, ClockIcon, PhoneIcon, UserGroupIcon, PlusIcon, BellIcon, ChevronDownIcon, UserCircleIcon, PencilSquareIcon, DocumentTextIcon, ComputerDesktopIcon, Cog6ToothIcon, XMarkIcon, PlayIcon, MicrophoneIcon, ShoppingBagIcon, GlobeAltIcon, BriefcaseIcon } from '@heroicons/react/24/outline';
+import { ChatBubbleLeftRightIcon, ClockIcon, PhoneIcon, UserGroupIcon, PlusIcon, BellIcon, ChevronDownIcon, UserCircleIcon, PencilSquareIcon, DocumentTextIcon, ComputerDesktopIcon, Cog6ToothIcon, XMarkIcon, PlayIcon, MicrophoneIcon, ShoppingBagIcon, BriefcaseIcon } from '@heroicons/react/24/outline';
 import { GlobalSearchBar } from './GlobalSearchBar';
 
 const accountActions = [
@@ -146,7 +146,6 @@ export const MobileBottomNavigation = ({
     totalUnreadMessages,
     setShowArchive,
     onOpenShopping,
-    onOpenBrowser,
     onOpenLocalMarket,
 }) => {
     const tabs = [
@@ -155,7 +154,6 @@ export const MobileBottomNavigation = ({
         { id: 'groups', label: 'Groups', Icon: UserGroupIcon },
         { id: 'calls', label: 'Calls', Icon: PhoneIcon },
         { id: 'shopping', label: 'Shop', Icon: ShoppingBagIcon, action: onOpenShopping },
-        ...(onOpenBrowser ? [{ id: 'browser', label: 'Browser', Icon: GlobeAltIcon, action: onOpenBrowser }] : []),
         ...(onOpenLocalMarket ? [{ id: 'marketplace', label: 'Market', Icon: BriefcaseIcon, action: onOpenLocalMarket }] : []),
     ];
     return (

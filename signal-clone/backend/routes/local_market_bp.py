@@ -4,7 +4,6 @@ from io import BytesIO
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
-import requests
 
 from flask import Blueprint, jsonify, request, send_file
 from sqlalchemy import func, or_
@@ -385,64 +384,3 @@ def review_listing(listing_id):
     db.session.add(LocalReviewAudit(listing_id=row.id, reviewer=reviewer, action=decision))
     db.session.commit()
     return jsonify(listing=listing_payload(row, True))
-
-
-INDIASEARCH_PROVIDERS = (
-    ('https://indiasearch.onrender.com/search', (8, 16)),
-    ('https://indiasearch-production.up.railway.app/search', (8, 15)),
-)
-
-
-def search_result_url(value):
-    if not isinstance(value, str) or len(value) > 2048:
-        return None
-    try:
-        parsed = urlsplit(value)
-    except ValueError:
-        return None
-    if parsed.scheme == 'https' and parsed.hostname and not parsed.username and not parsed.password:
-        return value
-    return None
-
-
-@local_market_bp.post('/api/business/local/search')
-def search_india():
-    if not get_current_user_id():
-        return error('Sign in to continue.', 401)
-    data = request.get_json(silent=True)
-    if not isinstance(data, dict):
-        return error('Enter a search.')
-    query, category = data.get('q'), data.get('category', 'all')
-    if not isinstance(query, str) or not 2 <= len(query.strip()) <= 250 or category not in ('all', 'images', 'videos', 'news'):
-        return error('Enter 2 to 250 search characters.')
-    params = {'q': query.strip(), 'filter': category, 'limit': 20}
-    for endpoint, timeout in INDIASEARCH_PROVIDERS:
-        try:
-            response = requests.get(endpoint, params=params, timeout=timeout, allow_redirects=False)
-            if response.status_code != 200:
-                continue
-            payload = response.json()
-            if not isinstance(payload, dict):
-                continue
-            if payload.get('requires_age_verification'):
-                return error('IndiaSearch restricts this query.', 403)
-            rows = payload.get('results')
-            if payload.get('error') or not isinstance(rows, list):
-                continue
-        except (requests.RequestException, ValueError):
-            continue
-
-        results = []
-        for row in rows[:20]:
-            if not isinstance(row, dict):
-                continue
-            link = search_result_url(row.get('url'))
-            artwork = next((url for key in ('image', 'thumbnail', 'thumbnailUrl', 'image_url')
-                            if (url := search_result_url(row.get(key)))), None)
-            url = (artwork or link) if category == 'images' else link
-            if url:
-                results.append(dict(url=url, thumbnail=artwork,
-                                    title=str(row.get('title') or urlsplit(url).hostname)[:250],
-                                    snippet=str(row.get('snippet') or '')[:500]))
-        return jsonify(results=results), 200, {'Cache-Control': 'no-store'}
-    return error('IndiaSearch is temporarily unavailable. Try again in a moment.', 503)

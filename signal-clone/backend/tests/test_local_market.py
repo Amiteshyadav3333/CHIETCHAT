@@ -91,27 +91,6 @@ def test_review_and_captured_checkout(market, monkeypatch):
     assert client.get(booking_path).json['bookings'][0]['paymentStatus'] == 'paid'
 
 
-def test_india_search_falls_back_without_forwarding_identity(market, monkeypatch):
-    from unittest.mock import Mock
-    import requests
-
-    client, _ = market
-    fallback = Mock(status_code=200)
-    fallback.json.return_value = {'results': [{'title': 'India', 'url': 'https://india.gov.in'},
-                                             {'url': 'javascript:alert(1)'}]}
-    provider = Mock(side_effect=[requests.ReadTimeout(), fallback])
-    monkeypatch.setattr(local_market_bp.requests, 'get', provider)
-    response = client.post('/api/business/local/search', json={
-        'q': ' India ', 'category': 'all', 'session_token': 'never-forward-this',
-    })
-    assert response.status_code == 200
-    assert response.headers['Cache-Control'] == 'no-store'
-    assert [row['url'] for row in response.json['results']] == ['https://india.gov.in']
-    assert provider.call_count == 2
-    assert provider.call_args.args[0] == local_market_bp.INDIASEARCH_PROVIDERS[1][0]
-    assert provider.call_args.kwargs['params'] == {'q': 'India', 'filter': 'all', 'limit': 20}
-
-
 def test_professional_profiles_visibility_search_and_unique_visits(market):
     client, actor = market
     listings = '/api/business/local/listings'

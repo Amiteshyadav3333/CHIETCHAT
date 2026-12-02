@@ -124,7 +124,6 @@ _sensitive_limits = {
     '/api/messages/:id': (30, 15 * 60),
     '/api/business/automation/claim': (30, 60),
     '/api/business/shop-chat': (12, 60),
-    '/api/business/local/search': (30, 60),
     '/api/call-links': (16, 60),
     '/api/call-links/join': (30, 60),
     '/api/business/local/write': (20, 60),
@@ -147,7 +146,7 @@ _token_scoped_rate_paths = {
     '/api/chats/:id/scheduled-messages',
     '/api/status/:id/reply', '/api/messages/:id',
     '/api/business/automation/claim',
-    '/api/business/shop-chat', '/api/business/local/search', '/api/business/local/write',
+    '/api/business/shop-chat', '/api/business/local/write',
     '/api/business/seller', '/api/business/seller/documents', '/api/business/seller/submit', '/api/business/schedule', '/api/business/delivery-options',
     '/api/business/orders', '/api/business/affiliate-tags', '/api/marketplace/orders/:id/checkout',
     '/api/affiliate/:code/click',
@@ -156,7 +155,7 @@ _token_scoped_rate_paths = {
 def canonical_sensitive_path():
     if request.method == 'POST' and re.fullmatch(r'/api/call-links/[a-f0-9]{32}/(?:join|host)', request.path):
         return '/api/call-links/join'
-    if request.method == 'POST' and request.path.startswith('/api/business/local/') and request.path != '/api/business/local/search':
+    if request.method == 'POST' and request.path.startswith('/api/business/local/'):
         return '/api/business/local/write'
     if request.method == 'POST' and re.fullmatch(r'/api/marketplace/guest-orders/\d+/checkout', request.path):
         return '/api/marketplace/guest-orders/:id/checkout'

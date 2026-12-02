@@ -31,7 +31,7 @@ axios.interceptors.request.use(config => {
         config.headers.set('Authorization', `Bearer ${legacyToken}`);
     }
     const csrfToken = sessionStorage.getItem('cheetchat_csrf_token');
-    if (csrfToken && !['get', 'head', 'options'].includes(String(config.method || 'get').toLowerCase())) {
+    if (csrfToken && !config.headers.has('X-CSRF-Token') && !['get', 'head', 'options'].includes(String(config.method || 'get').toLowerCase())) {
         config.headers.set('X-CSRF-Token', csrfToken);
     }
     return config;

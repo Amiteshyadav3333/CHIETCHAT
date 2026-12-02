@@ -27,7 +27,12 @@ function Participant({ name, stream, local, video }) {
 export default function GuestCallPage() {
     const { roomId } = useParams();
     const [invite] = useState(() => window.location.hash.slice(1));
-    const host = invite === 'host';
+    const privateHostLink = invite === 'host';
+    const publicInvite = /^[\w-]{43}$/.test(invite);
+    const valid = /^[a-f0-9]{32}$/.test(roomId || '') && (privateHostLink || publicInvite);
+    const [room, setRoom] = useState(null);
+    const [attempt, setAttempt] = useState(0);
+    const host = room?.host ?? privateHostLink;
     const [session, setSession] = useState(null);
     const [name, setName] = useState('');
     const [busy, setBusy] = useState(false);
@@ -44,6 +49,17 @@ export default function GuestCallPage() {
             current.current?.media.getTracks().forEach(track => track.stop());
         };
     }, []);
+
+    useEffect(() => {
+        if (!valid) return undefined;
+        const controller = new AbortController();
+        axios.post(`/api/call-links/${roomId}/preview`, { invite }, { signal: controller.signal })
+            .then(({ data }) => { if (!controller.signal.aborted) setRoom(data); })
+            .catch(error => {
+                if (!controller.signal.aborted) setError(error.response?.data?.error || 'Could not open this call link.');
+            });
+        return () => controller.abort();
+    }, [roomId, invite, valid, attempt]);
 
     const finish = useCallback(message => {
         current.current?.media.getTracks().forEach(track => track.stop());
@@ -63,13 +79,20 @@ export default function GuestCallPage() {
             if (!navigator.mediaDevices?.getUserMedia || !window.RTCPeerConnection) {
                 throw new Error('Your browser does not support calls.');
             }
-            seat = host ? (await axios.post(`/api/call-links/${roomId}/host`, {})).data
-                : await guestCallRequest(roomId, 'join', { data: { name, invite } });
             try {
-                media = await navigator.mediaDevices.getUserMedia(callMediaConstraints(seat.kind));
+                media = await navigator.mediaDevices.getUserMedia(callMediaConstraints(room.kind));
             } catch (error) {
-                if (seat.kind !== 'video' || !['NotFoundError', 'NotReadableError', 'OverconstrainedError'].includes(error.name)) throw error;
+                if (room.kind !== 'video' || !['NotFoundError', 'NotReadableError', 'OverconstrainedError'].includes(error.name)) throw error;
                 media = await navigator.mediaDevices.getUserMedia(callMediaConstraints('voice'));
+            }
+            if (!mounted.current) throw new Error('Call closed.');
+            if (host) {
+                const { data: csrf } = await axios.get('/api/auth/csrf');
+                seat = (await axios.post(`/api/call-links/${roomId}/host`, {}, {
+                    headers: { 'X-CSRF-Token': csrf.csrfToken },
+                })).data;
+            } else {
+                seat = await guestCallRequest(roomId, 'join', { data: { name, invite } });
             }
             if (!mounted.current) throw new Error('Call closed.');
             const next = { seat, media };
@@ -97,12 +120,13 @@ export default function GuestCallPage() {
         }
     }
 
-    const valid = /^[a-f0-9]{32}$/.test(roomId || '') && (host || /^[\w-]{43}$/.test(invite));
     return <main className="min-h-dvh bg-[#0c1622] px-4 py-8 text-white">
         <div className="mx-auto max-w-4xl space-y-5">
             <h1 className="text-3xl font-bold">{session?.seat.kind === 'voice' ? 'Audio call' : session?.seat.kind === 'video' ? 'Video call' : 'Join call'}</h1>
             {(error || (session && state.notice)) && <p role="status" className="rounded-lg bg-slate-800 p-3">{error || state.notice}</p>}
-            {!valid ? <p role="alert">This call link is incomplete or invalid.</p> : !session ?
+            {!valid ? <p role="alert">This call link is incomplete or invalid.</p> : !room ?
+                (error ? <button type="button" onClick={() => { setError(''); setAttempt(value => value + 1); }}>Try again</button>
+                    : <p role="status">Opening call link…</p>) : !session ?
                 <form onSubmit={join} className="grid max-w-md gap-4 rounded-2xl border border-white/10 bg-slate-900 p-5">
                     {!host && <label className="grid gap-2">Display name<input autoComplete="off" required maxLength={60} value={name}
                         onChange={event => setName(event.target.value)} className="rounded-lg border border-slate-600 bg-slate-800 px-3 py-2" /></label>}

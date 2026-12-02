@@ -23,9 +23,17 @@ def test_guest_call_signaling_and_admission(monkeypatch):
     root = f"/api/call-links/{link['roomId']}"
     with app.app_context():
         assert db.session.get(CallLink, link['roomId']).invite_hash != link['invite']
-    host = client.post(root + '/host', json={}).json
+    client.set_cookie(app.config['AUTH_COOKIE_NAME'], 'session')
+    client.set_cookie('cheetchat_csrf', 'fresh-csrf')
+    assert client.post(root + '/preview', json={'invite': link['invite']}).json == {'host': True, 'kind': 'video'}
+    assert client.post(root + '/host', json={}).status_code == 403
+    host = client.post(root + '/host', json={}, headers={'X-CSRF-Token': 'fresh-csrf'}).json
+    client.delete_cookie(app.config['AUTH_COOKIE_NAME'])
+    client.delete_cookie('cheetchat_csrf')
     actor['id'] = None
     assert client.post(root + '/host', json={}).status_code == 403
+    assert client.post(root + '/preview', json={'invite': 'host'}).status_code == 404
+    assert client.post(root + '/preview', json={'invite': link['invite']}).json == {'host': False, 'kind': 'video'}
     assert client.post(root + '/join', json={'name': 'Guest', 'invite': 'wrong'}).status_code == 404
 
     def join(name):

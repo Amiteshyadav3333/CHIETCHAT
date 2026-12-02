@@ -1,6 +1,6 @@
 # Guest call links
 
-An authenticated user can create an audio or video room from Settings, their profile, or Contact Info. The creator can send the guest link to the current chat, share it through the device share sheet, or copy it. The host opens a separate, authenticated host view. Guests enter a display name and request admission in a public, call-only route. The host admits, declines, or removes guests. The room supports the host plus five guests and expires after one hour, or as soon as the host ends it.
+An authenticated user can create an audio or video room from Settings, their profile, or Contact Info. The creator can send the guest link to the current chat, share it through the device share sheet, or copy it. The room API recognizes the owner’s signed-in session from either the shared link or the private host shortcut. Host enrollment refreshes the CSRF token before joining. Media permissions are requested before creating a seat, so a slow permission prompt cannot expire the seat. Copy link is available even on devices that support native sharing. Guests enter a display name and request admission in a public, call-only route. The host admits, declines, or removes guests. The room supports the host plus five guests and expires after one hour, or as soon as the host ends it.
 
 ```mermaid
 flowchart LR

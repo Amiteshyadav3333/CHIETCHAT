@@ -113,6 +113,18 @@ def enroll(room, name, host):
     return jsonify(id=seat.id, secret=secret, kind=room.kind, host=host)
 
 
+@call_links_bp.post('/<room_id>/preview')
+def preview(room_id):
+    room = room_by_id(room_id)
+    credential = body().get('invite')
+    owner = bool(room and room.owner_id == get_current_user_id())
+    if not room or not (owner if credential == 'host' else matches(room.invite_hash, credential)):
+        return error('This call link is invalid or requires the host account.', 404)
+    if room.ended or room.expires <= now():
+        return error('This call has ended or expired.', 410)
+    return jsonify(kind=room.kind, host=owner)
+
+
 @call_links_bp.post('/<room_id>/host')
 def join_host(room_id):
     room = room_by_id(room_id)

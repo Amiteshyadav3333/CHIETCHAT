@@ -139,23 +139,22 @@ export default function TelegramGroupInfo({ chat, user, token, messages, request
                         <Row
                             icon={BellIcon}
                             title="Notifications & Tones"
-                            subtitle="Custom message sounds & call ringtones"
                             onClick={() => setShowSoundSettings(v => !v)}
                             action={<span className="text-xs font-semibold text-[#58a9ef]">{showSoundSettings ? 'Close ▲' : 'Customize ▼'}</span>}
                         />
                         {showSoundSettings && (
                             <div className="border-t border-b border-white/10 bg-[#131c24] p-3">
-                                <ChatSoundPreferences chatId={chat.id} chatTitle={chat.name} />
+                                <ChatSoundPreferences chatId={chat.id} />
                             </div>
                         )}
                         <Row icon={LinkIcon} title={copied ? 'Invite link copied' : 'Invite via link'} subtitle={inviteLink} onClick={copyInvite} action={copied ? <CheckIcon className="h-5 w-5 text-emerald-400" /> : null} />
-                        <Row icon={LockClosedIcon} title="Group privacy" subtitle="Phone numbers are hidden; usernames and unique IDs are shown" onClick={() => window.open('/privacy', '_blank', 'noopener,noreferrer')} />
-                        {isAdmin && <Row icon={ShieldCheckIcon} title="Only admins can post" subtitle="Turn this group into an announcement channel" action={<Toggle value={!!chat.isChatDisabled} onChange={onTogglePosting} />} />}
+                        <Row icon={LockClosedIcon} title="Group privacy" onClick={() => window.open('/privacy', '_blank', 'noopener,noreferrer')} />
+                        {isAdmin && <Row icon={ShieldCheckIcon} title="Only admins can post" action={<Toggle value={!!chat.isChatDisabled} onChange={onTogglePosting} />} />}
                     </section>
 
                     {isAdmin && <section className="border-b border-white/10 py-2">
                         <p className="px-4 pb-1 pt-2 text-xs font-bold uppercase tracking-wider text-[#58a9ef]">Premium group controls</p>
-                        <Row icon={LinkIcon} title="Public group" subtitle="Anyone can find this group by username" action={<Toggle value={draft.isPublic} onChange={v => set('isPublic', v)} />} />
+                        <Row icon={LinkIcon} title="Public group" action={<Toggle value={draft.isPublic} onChange={v => set('isPublic', v)} />} />
                         <Row icon={PhotoIcon} title="Members can send media" action={<Toggle value={draft.membersCanSendMedia} onChange={v => set('membersCanSendMedia', v)} />} />
                         <Row icon={UserPlusIcon} title="Members can add people" action={<Toggle value={draft.membersCanAddMembers} onChange={v => set('membersCanAddMembers', v)} />} />
                         <Row icon={ShieldCheckIcon} title="Approve new members" action={<Toggle value={draft.joinApprovalRequired} onChange={v => set('joinApprovalRequired', v)} />} />
@@ -165,7 +164,7 @@ export default function TelegramGroupInfo({ chat, user, token, messages, request
                     </section>}
 
                     <section className="border-b border-white/10 p-4">
-                        <div className="flex items-center justify-between"><div><p className="text-sm font-bold text-white">Group bots</p><p className="text-xs text-slate-400">Custom command bots work only in this group</p></div><span className="rounded-full bg-[#3390ec]/15 px-2 py-1 text-[10px] font-bold text-[#58a9ef]">{bots.length}/20</span></div>
+                        <div className="flex items-center justify-between"><div><p className="text-sm font-bold text-white">Group bots</p></div><span className="rounded-full bg-[#3390ec]/15 px-2 py-1 text-[10px] font-bold text-[#58a9ef]">{bots.length}/20</span></div>
                         <div className="mt-3 space-y-2">{bots.map(bot => <div key={bot.id} className="rounded-xl border border-white/10 bg-[#1d2a36] p-3"><div className="flex items-center gap-3"><div className="grid h-10 w-10 place-items-center rounded-full bg-gradient-to-br from-[#3390ec] to-violet-600 text-lg">🤖</div><div className="min-w-0 flex-1"><p className="truncate text-sm font-bold text-white">{bot.name}</p><p className="truncate text-xs text-[#58a9ef]">@{bot.username} · {Object.keys(bot.commands).length} commands</p></div>{isAdmin && <Toggle value={bot.isEnabled} onChange={() => toggleBot(bot)} />}{isAdmin && <button type="button" onClick={() => deleteBot(bot)} className="text-xs text-rose-400">Delete</button>}</div>{bot.description && <p className="mt-2 text-xs text-slate-400">{bot.description}</p>}<div className="mt-2 flex flex-wrap gap-1">{Object.keys(bot.commands).map(command => <span key={command} className="rounded-md bg-black/20 px-2 py-1 text-[10px] text-slate-300">/{command}@{bot.username}</span>)}</div></div>)}</div>
                         {isAdmin && <form onSubmit={createBot} className="mt-3 space-y-2 rounded-xl border border-dashed border-[#3390ec]/30 bg-[#3390ec]/5 p-3"><p className="text-xs font-bold text-[#58a9ef]">CREATE A BOT</p><input required maxLength={80} value={botDraft.name} onChange={e => setBotDraft(d => ({ ...d, name: e.target.value }))} placeholder="Bot name" className="w-full rounded-lg border border-white/10 bg-[#17212b] px-3 py-2 text-xs text-white outline-none" /><div className="flex items-center rounded-lg border border-white/10 bg-[#17212b] px-3"><span className="text-slate-500">@</span><input required minLength={5} maxLength={64} value={botDraft.username} onChange={e => setBotDraft(d => ({ ...d, username: e.target.value.replace(/[^a-zA-Z0-9_]/g, '') }))} placeholder="my_group_bot" className="w-full bg-transparent px-1 py-2 text-xs text-white outline-none" /></div><input maxLength={300} value={botDraft.description} onChange={e => setBotDraft(d => ({ ...d, description: e.target.value }))} placeholder="What does this bot do?" className="w-full rounded-lg border border-white/10 bg-[#17212b] px-3 py-2 text-xs text-white outline-none" /><label className="block text-[10px] text-slate-400">One command per line: command=reply<textarea required rows={4} value={botDraft.commands} onChange={e => setBotDraft(d => ({ ...d, commands: e.target.value }))} className="mt-1 w-full resize-none rounded-lg border border-white/10 bg-[#17212b] px-3 py-2 text-xs text-white outline-none" /></label><button disabled={creatingBot || bots.length >= 20} className="w-full rounded-lg bg-[#3390ec] py-2 text-xs font-bold text-white disabled:opacity-50">{creatingBot ? 'Creating…' : 'Create group bot'}</button></form>}
                     </section>

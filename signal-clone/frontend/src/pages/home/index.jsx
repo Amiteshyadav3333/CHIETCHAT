@@ -805,7 +805,7 @@ export const Home = () => {
                 setSnapNotice({
                     chatId,
                     title: 'Snap Mode started',
-                    message: `${initiatorName || affectedChat?.name || 'A participant'} started Snap Mode. Previous normal chat content is hidden, and capture and download restrictions apply to this session.`,
+                    message: `${initiatorName || affectedChat?.name || 'A participant'} started Snap Mode.`,
                 });
             }
         });

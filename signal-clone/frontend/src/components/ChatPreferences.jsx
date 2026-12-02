@@ -1,5 +1,6 @@
 import React from 'react';
 import axios from 'axios';
+import { BellIcon } from '@heroicons/react/24/outline';
 import ChatSoundPreferences from './ChatSoundPreferences';
 
 const convertVoiceClipToWav = async sourceBlob => {
@@ -100,7 +101,7 @@ const ChatPreferences = ({ wallpaper, onWallpaperChange, customWallpaper, onCust
             const headers = token && token !== 'cookie-session' ? { Authorization: `Bearer ${token}` } : {};
             const response = await axios.post('/api/users/profile', { bio: universalMessage.trim() }, { headers });
             onUserUpdated?.(response.data);
-            setUniversalMessageFeedback(universalMessage.trim() ? 'Your message is now visible across your profile and chats for 24 hours.' : 'Universal message cleared.');
+            setUniversalMessageFeedback(universalMessage.trim() ? 'Message saved.' : 'Universal message cleared.');
         } catch (error) {
             setUniversalMessageFeedback(error.response?.data?.error || 'Could not save your universal message.');
         } finally {
@@ -116,7 +117,7 @@ const ChatPreferences = ({ wallpaper, onWallpaperChange, customWallpaper, onCust
             const response = await axios.put('/api/user/preferences', { customBellMessage: customBellMessage.trim() }, { headers });
             onUserUpdated?.({ ...user, uiPreferences: response.data.uiPreferences });
             window.dispatchEvent(new CustomEvent('cheetchat-preferences-updated', { detail: response.data.uiPreferences }));
-            setBellFeedback('Custom bell message saved to your account.');
+            setBellFeedback('Message saved.');
         } catch (error) {
             setBellFeedback(error.response?.data?.error || 'Could not save your custom bell message.');
         } finally {
@@ -176,7 +177,7 @@ const ChatPreferences = ({ wallpaper, onWallpaperChange, customWallpaper, onCust
                 convertVoiceClipToWav(blob).then(converted => {
                     if (converted.size > 300 * 1024) throw new Error('Voice clip is too large. Record a shorter clip.');
                     setVoiceClip({ blob: converted, url: URL.createObjectURL(converted), converted: true });
-                    setBellFeedback('Converted to compatible WAV. Replay it before sending.');
+                    setBellFeedback('Recording ready.');
                 }).catch(error => {
                     setVoiceClip({ blob, url: URL.createObjectURL(blob), converted: false });
                     setBellFeedback(`${error.message || 'Could not convert the recording.'} You can still preview or retry conversion.`);
@@ -208,7 +209,7 @@ const ChatPreferences = ({ wallpaper, onWallpaperChange, customWallpaper, onCust
             const converted = await convertVoiceClipToWav(voiceClip.blob);
             if (converted.size > 300 * 1024) throw new Error('Voice clip is too large. Record a shorter clip.');
             setVoiceClip({ blob: converted, url: URL.createObjectURL(converted), converted: true });
-            setBellFeedback('Converted to compatible WAV. Replay it before sending.');
+            setBellFeedback('Recording ready.');
         } catch (error) { setBellFeedback(error.message || 'Could not convert this recording.'); }
         finally { setVoiceConverting(false); }
     };
@@ -229,6 +230,21 @@ const ChatPreferences = ({ wallpaper, onWallpaperChange, customWallpaper, onCust
         reader.onerror = () => reject(new Error('Could not prepare your voice clip.'));
         reader.readAsDataURL(blob);
     });
+
+    const sendBell = async () => {
+        setRingingBell(true);
+        setBellFeedback('');
+        try {
+            const voiceData = voiceClip ? await blobAsDataUrl(voiceClip.blob) : '';
+            await onRingBell(customBellMessage.trim(), voiceData);
+            setBellFeedback('Bell sent.');
+            setVoiceClip(null);
+        } catch (error) {
+            setBellFeedback(error.message || 'Could not ring the bell.');
+        } finally {
+            setRingingBell(false);
+        }
+    };
 
     const handleWallpaperFile = async event => {
         const file = event.target.files?.[0];
@@ -257,7 +273,7 @@ const ChatPreferences = ({ wallpaper, onWallpaperChange, customWallpaper, onCust
         }
     };
     return (
-    <div className="border-b border-gray-800 bg-[#111b21] px-4 py-4">
+    <div className="rounded-xl bg-[#111b21] px-3 py-2">
         <PreferenceSection title="Chat settings" open={expandedSection === 'settings'} onClick={() => toggleSection('settings')}>
           <label className="block">
             <span className="mb-2 block text-sm font-medium text-white">Disappearing messages</span>
@@ -275,7 +291,6 @@ const ChatPreferences = ({ wallpaper, onWallpaperChange, customWallpaper, onCust
                 <option value="custom">Custom time</option>
             </select>
             {(String(disappearingTtl) === 'custom' || ![0, 60, 3600, 86400, 604800, 2592000].includes(Number(disappearingTtl))) && <div className="mt-2 grid grid-cols-[1fr_auto_auto] gap-2"><input type="number" min="1" value={customValue} onChange={event => setCustomValue(event.target.value)} placeholder="Time" className="min-w-0 rounded-lg border border-gray-700 bg-[#202c33] px-3 py-2 text-sm text-white outline-none focus:border-[#00a884]" /><select value={customUnit} onChange={event => setCustomUnit(event.target.value)} className="rounded-lg border border-gray-700 bg-[#202c33] px-2 text-xs text-white">{Object.keys(unitSeconds).map(unit => <option key={unit} value={unit}>{unit}</option>)}</select><button type="button" onClick={() => { const seconds = Math.max(1, Math.min(315360000, (Number(customValue) || 1) * unitSeconds[customUnit])); onDisappearingChange(seconds); }} className="rounded-lg bg-[#00a884] px-3 text-xs font-bold text-white">Set</button></div>}
-            <span className="mt-1 block text-[11px] leading-4 text-gray-500">New messages will disappear after the selected time.</span>
           </label>
         </PreferenceSection>
         <PreferenceSection title="Chat wallpapers" open={expandedSection === 'wallpaper'} onClick={() => toggleSection('wallpaper')}>
@@ -297,44 +312,53 @@ const ChatPreferences = ({ wallpaper, onWallpaperChange, customWallpaper, onCust
                 <button type="button" onClick={() => wallpaperInputRef.current?.click()} className="rounded-lg border border-[#00a884]/50 bg-[#00a884]/10 px-3 py-2 text-xs font-semibold text-[#7ee6ce] hover:bg-[#00a884]/20">Choose from gallery</button>
                 {customWallpaper && <button type="button" onClick={onResetWallpaper} className="rounded-lg border border-gray-700 px-3 py-2 text-xs font-semibold text-gray-300 hover:bg-white/5">Use default wallpaper</button>}
             </div>
-            <p className="mt-2 text-[11px] text-gray-500">Wallpaper changes apply only to this conversation and are saved on this device.</p>
         </PreferenceSection>
         {chatId && <PreferenceSection title="Chat font" open={expandedSection === 'font'} onClick={() => toggleSection('font')}>
             <div className="grid grid-cols-2 gap-3">
                 <label className="block text-xs text-gray-400">Font style<select value={selectedFont} onChange={event => { const value = event.target.value; setSelectedFont(value); if (value) localStorage.setItem(`chat_custom_font_${chatId}`, value); else localStorage.removeItem(`chat_custom_font_${chatId}`); window.dispatchEvent(new Event('cheetchat-colour-updated')); }} className="mt-1 w-full rounded-lg border border-gray-700 bg-[#202c33] px-3 py-2 text-sm text-white"><option value="">Default</option><option value="sans">Sans</option><option value="serif">Serif</option><option value="rounded">Rounded</option><option value="mono">Monospace</option></select></label>
                 <label className="block text-xs text-gray-400">Text size<select value={fontSize} onChange={event => { const value = event.target.value; setFontSize(value); if (value) localStorage.setItem(`chat_font_size_${chatId}`, value); else localStorage.removeItem(`chat_font_size_${chatId}`); window.dispatchEvent(new Event('cheetchat-colour-updated')); }} className="mt-1 w-full rounded-lg border border-gray-700 bg-[#202c33] px-3 py-2 text-sm text-white"><option value="">Default</option><option value="small">Small</option><option value="normal">Medium</option><option value="large">Large</option></select></label>
             </div>
-            <p className="mt-2 text-[11px] text-gray-500">Font style and size are saved separately for this conversation.</p>
         </PreferenceSection>}
-        <PreferenceSection title="Bubble colours for this conversation" open={expandedSection === 'colors'} onClick={() => toggleSection('colors')}>
+        <PreferenceSection title="Bubble colours" open={expandedSection === 'colors'} onClick={() => toggleSection('colors')}>
             <div className="grid grid-cols-2 gap-3"><label className="rounded-xl bg-white/5 p-3"><span className="mb-2 block text-xs text-gray-400">My messages</span><input type="color" value={contactColor} onChange={event => { setContactColor(event.target.value); localStorage.setItem(colorKey, event.target.value); window.dispatchEvent(new Event('cheetchat-colour-updated')); }} className="h-10 w-full rounded border-0 bg-transparent" /></label><label className="rounded-xl bg-white/5 p-3"><span className="mb-2 block text-xs text-gray-400">Their messages</span><input type="color" value={receivedColor} onChange={event => { setReceivedColor(event.target.value); localStorage.setItem(receivedColorKey, event.target.value); window.dispatchEvent(new Event('cheetchat-colour-updated')); }} className="h-10 w-full rounded border-0 bg-transparent" /></label></div>
-            <span className="mt-2 block text-[11px] text-gray-500">These colours are stored only on your device.</span>
         </PreferenceSection>
         {onOpenDraw && <button type="button" onClick={onOpenDraw} className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[#00a884] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#079474]"><span className="text-xl">✎</span> Draw in this chat</button>}
-        {onToggleChatLock && <button type="button" onClick={onToggleChatLock} className={`mt-3 flex w-full items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition ${chatLocked ? 'border-emerald-400/50 bg-emerald-400/10' : 'border-gray-700 bg-white/5'}`}><span><span className="block text-sm font-bold text-white">{chatLocked ? '🔒 Chat locked' : '🔐 Lock this chat'}</span><span className="mt-1 block text-[11px] leading-4 text-gray-400">{chatLocked ? 'Only someone with your privacy PIN can open it' : 'Hide this chat’s name and messages until your PIN is entered'}</span></span><span className={`rounded-full px-2.5 py-1 text-[10px] font-black ${chatLocked ? 'bg-emerald-400 text-black' : 'bg-white/10 text-gray-300'}`}>{chatLocked ? 'ON' : 'LOCK'}</span></button>}
-        {onLiveNoteChange && <button type="button" role="switch" aria-checked={liveNoteEnabled} onClick={() => onLiveNoteChange(!liveNoteEnabled)} className={`mt-3 flex w-full items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition ${liveNoteEnabled ? 'border-sky-400/60 bg-sky-400/10' : 'border-gray-700 bg-white/5'}`}><span><span className={`block text-sm font-bold ${liveNoteEnabled ? 'text-sky-200' : 'text-white'}`}>📝 NoteIt Live {liveNoteEnabled ? 'ON' : 'OFF'}</span><span className="mt-1 block text-[11px] leading-4 text-gray-400">When enabled, people in this chat can see your draft as you type. It is encrypted and never saved as a message.</span></span><span className={`h-6 w-11 shrink-0 rounded-full p-0.5 ${liveNoteEnabled ? 'bg-sky-400' : 'bg-gray-700'}`}><span className={`block h-5 w-5 rounded-full bg-white transition ${liveNoteEnabled ? 'translate-x-5' : ''}`} /></span></button>}
-        {onSnapModeChange && <button type="button" onClick={() => setShowSnapConfirm(true)} className={`mt-3 w-full rounded-xl border px-4 py-3 text-left transition ${snapMode ? 'border-yellow-400 bg-yellow-400/10' : 'border-gray-700 bg-white/5'}`}><span className={`block text-sm font-bold ${snapMode ? 'text-yellow-300' : 'text-white'}`}>👻 Snap Mode {snapMode ? 'ON' : 'OFF'}</span><span className="mt-1 block text-[11px] leading-4 text-gray-400">Snap videos in one-to-one chats transfer directly device-to-device without cloud upload. Both people must be online; local copies expire ten minutes after the Snap session ends.</span></button>}
-        {canRingBell && onRingBell && <div className="mt-3 space-y-3 rounded-xl border border-amber-300/20 bg-amber-300/5 p-3">
-            <label className="block text-xs font-semibold text-amber-100">Custom message they will hear
-                <textarea value={customBellMessage} onChange={event => setCustomBellMessage(event.target.value.slice(0, 120))} rows={2} maxLength={120} placeholder="Type the message to play when they get your bell…" className="mt-1.5 w-full resize-none rounded-lg border border-amber-100/15 bg-black/20 px-3 py-2 text-sm text-white outline-none placeholder:text-gray-500 focus:border-amber-300/50" />
-            </label>
-            <div className="flex items-center justify-between gap-3"><span className="text-[10px] text-gray-500">{customBellMessage.length}/120 · saved to your account</span><button type="button" disabled={savingBellMessage} onClick={saveCustomBellMessage} className="rounded-lg border border-amber-200/20 px-3 py-1.5 text-xs font-bold text-amber-100 disabled:opacity-50">{savingBellMessage ? 'Saving…' : 'Save message'}</button></div>
-            <div className="rounded-lg border border-amber-100/10 bg-black/15 p-3">
-                <div className="flex items-center justify-between gap-3">
-                    <div><p className="text-xs font-bold text-amber-100">Send it in your own voice</p><p className="mt-1 text-[10px] text-gray-400">Record up to 12 seconds · sent directly, not saved</p></div>
-                    {voiceRecording ? <button type="button" onClick={stopVoiceRecording} className="rounded-lg bg-red-500 px-3 py-2 text-xs font-black text-white">Stop · {voiceSeconds}s</button> : <button type="button" disabled={voiceConverting} onClick={startVoiceRecording} className="rounded-lg border border-amber-200/30 px-3 py-2 text-xs font-bold text-amber-100 disabled:opacity-50">🎙 {voiceClip ? 'Record again' : 'Record voice'}</button>}
+        {onToggleChatLock && <button type="button" onClick={onToggleChatLock} className={`mt-3 flex w-full items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition ${chatLocked ? 'border-emerald-400/50 bg-emerald-400/10' : 'border-gray-700 bg-white/5'}`}><span><span className="block text-sm font-bold text-white">{chatLocked ? '🔒 Chat locked' : '🔐 Lock this chat'}</span></span><span className={`rounded-full px-2.5 py-1 text-[10px] font-black ${chatLocked ? 'bg-emerald-400 text-black' : 'bg-white/10 text-gray-300'}`}>{chatLocked ? 'ON' : 'LOCK'}</span></button>}
+        {onLiveNoteChange && <button type="button" role="switch" aria-checked={liveNoteEnabled} onClick={() => onLiveNoteChange(!liveNoteEnabled)} className={`mt-3 flex w-full items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition ${liveNoteEnabled ? 'border-sky-400/60 bg-sky-400/10' : 'border-gray-700 bg-white/5'}`}><span><span className={`block text-sm font-bold ${liveNoteEnabled ? 'text-sky-200' : 'text-white'}`}>📝 NoteIt Live {liveNoteEnabled ? 'ON' : 'OFF'}</span></span><span className={`h-6 w-11 shrink-0 rounded-full p-0.5 ${liveNoteEnabled ? 'bg-sky-400' : 'bg-gray-700'}`}><span className={`block h-5 w-5 rounded-full bg-white transition ${liveNoteEnabled ? 'translate-x-5' : ''}`} /></span></button>}
+        {onSnapModeChange && <button type="button" onClick={() => setShowSnapConfirm(true)} className={`mt-3 w-full rounded-xl border px-4 py-3 text-left transition ${snapMode ? 'border-yellow-400 bg-yellow-400/10' : 'border-gray-700 bg-white/5'}`}><span className={`block text-sm font-bold ${snapMode ? 'text-yellow-300' : 'text-white'}`}>👻 Snap Mode {snapMode ? 'ON' : 'OFF'}</span></button>}
+        {canRingBell && onRingBell && <PreferenceSection
+            title={<BellIcon aria-hidden="true" className="h-5 w-5 text-amber-300" />}
+            label="Bell options"
+            open={expandedSection === 'bell'}
+            onClick={() => toggleSection('bell')}
+        >
+            <div className="space-y-3 rounded-xl border border-amber-300/20 bg-amber-300/5 p-3">
+                <textarea aria-label="Bell message" value={customBellMessage} onChange={event => setCustomBellMessage(event.target.value.slice(0, 120))} rows={2} maxLength={120} placeholder="Message" className="mt-1.5 w-full resize-none rounded-lg border border-amber-100/15 bg-black/20 px-3 py-2 text-sm text-white outline-none placeholder:text-gray-500 focus:border-amber-300/50" />
+                <div className="flex items-center justify-between gap-3"><span className="text-[10px] text-gray-500">{customBellMessage.length}/120</span><button type="button" disabled={savingBellMessage} onClick={saveCustomBellMessage} className="rounded-lg border border-amber-200/20 px-3 py-1.5 text-xs font-bold text-amber-100 disabled:opacity-50">{savingBellMessage ? 'Saving…' : 'Save message'}</button></div>
+                <div className="rounded-lg border border-amber-100/10 bg-black/15 p-3">
+                    <div className="flex items-center justify-between gap-3">
+                        {voiceRecording ? <button type="button" onClick={stopVoiceRecording} className="rounded-lg bg-red-500 px-3 py-2 text-xs font-black text-white">Stop · {voiceSeconds}s</button> : <button type="button" disabled={voiceConverting} onClick={startVoiceRecording} className="rounded-lg border border-amber-200/30 px-3 py-2 text-xs font-bold text-amber-100 disabled:opacity-50">🎙 {voiceClip ? 'Record again' : 'Record voice'}</button>}
+                    </div>
+                    {voiceConverting && <p className="mt-2 text-xs text-amber-100" role="status">Converting…</p>}
+                    {voiceClip && <div className="mt-3 space-y-2"><audio ref={voicePreviewRef} src={voiceClip.url} controls preload="auto" className="h-10 w-full" aria-label="Preview your recorded voice" /><div className="flex flex-wrap items-center justify-between gap-2"><div className="flex gap-2"><button type="button" onClick={replayVoiceClip} className="rounded-lg border border-white/15 px-2.5 py-1.5 text-[11px] font-bold text-white">↻ Replay</button>{!voiceClip.converted && <button type="button" disabled={voiceConverting} onClick={convertSavedVoiceClip} className="rounded-lg border border-amber-200/30 px-2.5 py-1.5 text-[11px] font-bold text-amber-100 disabled:opacity-50">Convert to WAV</button>}<button type="button" onClick={() => setVoiceClip(null)} className="rounded-lg px-2 py-1.5 text-[11px] font-bold text-gray-300">Remove</button></div></div></div>}
                 </div>
-                {voiceConverting && <p className="mt-2 text-xs text-amber-100" role="status">Converting your recording for reliable playback…</p>}
-                {voiceClip && <div className="mt-3 space-y-2"><audio ref={voicePreviewRef} src={voiceClip.url} controls preload="auto" className="h-10 w-full" aria-label="Preview your recorded voice" /><div className="flex flex-wrap items-center justify-between gap-2"><span className="text-[10px] text-emerald-200">{voiceClip.converted ? 'Compatible WAV · ready to send' : 'Original recording · conversion available'}</span><div className="flex gap-2"><button type="button" onClick={replayVoiceClip} className="rounded-lg border border-white/15 px-2.5 py-1.5 text-[11px] font-bold text-white">↻ Replay</button>{!voiceClip.converted && <button type="button" disabled={voiceConverting} onClick={convertSavedVoiceClip} className="rounded-lg border border-amber-200/30 px-2.5 py-1.5 text-[11px] font-bold text-amber-100 disabled:opacity-50">Convert to WAV</button>}<button type="button" onClick={() => setVoiceClip(null)} className="rounded-lg px-2 py-1.5 text-[11px] font-bold text-gray-300">Remove</button></div></div></div>}
+                <button
+                    type="button"
+                    disabled={ringingBell || voiceRecording || voiceConverting || voiceClip?.blob.size > 300 * 1024 || (!customBellMessage.trim() && !voiceClip)}
+                    onClick={sendBell}
+                    className="flex w-full items-center justify-center rounded-lg bg-amber-300 px-4 py-3 text-[#231803] disabled:opacity-50"
+                    aria-label="Ring bell"
+                    aria-busy={ringingBell}
+                >
+                    <BellIcon aria-hidden="true" className="h-5 w-5" />
+                </button>
+                {bellFeedback && <p role="status" className="text-xs text-amber-100">{bellFeedback}</p>}
             </div>
-            <button type="button" disabled={ringingBell || voiceRecording || voiceConverting || (voiceClip && voiceClip.blob.size > 300 * 1024) || (!customBellMessage.trim() && !voiceClip)} onClick={async () => { setRingingBell(true); setBellFeedback(''); try { if (voiceClip && voiceClip.blob.size > 300 * 1024) throw new Error('Voice clip is too large. Convert it to WAV or record a shorter clip.'); const voiceData = voiceClip ? await blobAsDataUrl(voiceClip.blob) : ''; await onRingBell(customBellMessage.trim(), voiceData); setBellFeedback(voiceClip ? 'Bell and your voice were sent. They can silence it on their device.' : 'Bell sent with your custom message. They can silence it on their device.'); setVoiceClip(null); } catch (error) { setBellFeedback(error.message || 'Could not ring the bell.'); } finally { setRingingBell(false); } }} className="flex w-full items-center justify-center gap-2 rounded-lg bg-amber-300 px-4 py-3 text-sm font-black text-[#231803] disabled:opacity-50">🔔 {ringingBell ? 'Sending…' : 'Ring their bell'}</button>
-            <p className="text-[11px] leading-4 text-gray-400">Your text is spoken once, or your voice clip plays once. The bell keeps ringing until they silence it. Voice clips are converted for wider device support, can be replayed here, and are limited to 300 KB.</p>{bellFeedback && <p role="status" className="text-xs text-amber-100">{bellFeedback}</p>}
-        </div>}
-        {showSnapConfirm && <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" onClick={() => setShowSnapConfirm(false)}><div className="w-full max-w-sm rounded-3xl border border-yellow-400/25 bg-[#111b21] p-6 shadow-2xl" onClick={event => event.stopPropagation()}><div className="mb-4 text-5xl">👻</div><h3 className="text-xl font-bold text-white">{snapMode ? 'End Snap Chat?' : 'Start Snap Mode?'}</h3><p className="mt-2 text-sm leading-6 text-gray-300">{snapMode ? 'Messages, photos, audio and video from this session will disappear from every participant’s chat ten minutes after Snap Chat ends.' : 'Messages and media remain visible while Snap Chat is active, then disappear for every participant ten minutes after it ends. Downloads, forwarding and common screen-capture shortcuts are restricted.'}</p><div className="mt-4 rounded-xl bg-yellow-400/10 p-3 text-xs leading-5 text-yellow-200">One-to-one Snap videos use a direct encrypted connection and are not uploaded to cloud storage. Both people must be online on a network that allows a direct connection. Other uploaded media remains end-to-end encrypted and is deleted under the existing retention policy.</div><div className="mt-5 flex gap-2"><button type="button" onClick={() => setShowSnapConfirm(false)} className="flex-1 rounded-xl border border-gray-700 py-3 text-sm font-semibold text-gray-300">Cancel</button><button type="button" onClick={() => { onSnapModeChange(!snapMode); setShowSnapConfirm(false); }} className="flex-1 rounded-xl bg-yellow-400 py-3 text-sm font-black text-black">{snapMode ? 'End Snap Chat' : 'Start Snap Mode'}</button></div></div></div>}
+        </PreferenceSection>}
+        {showSnapConfirm && <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" onClick={() => setShowSnapConfirm(false)}><div className="w-full max-w-sm rounded-3xl border border-yellow-400/25 bg-[#111b21] p-6 shadow-2xl" onClick={event => event.stopPropagation()}><div className="mb-4 text-5xl">👻</div><h3 className="text-xl font-bold text-white">{snapMode ? 'End Snap Chat?' : 'Start Snap Mode?'}</h3><div className="mt-5 flex gap-2"><button type="button" onClick={() => setShowSnapConfirm(false)} className="flex-1 rounded-xl border border-gray-700 py-3 text-sm font-semibold text-gray-300">Cancel</button><button type="button" onClick={() => { onSnapModeChange(!snapMode); setShowSnapConfirm(false); }} className="flex-1 rounded-xl bg-yellow-400 py-3 text-sm font-black text-black">{snapMode ? 'End Snap Chat' : 'Start Snap Mode'}</button></div></div></div>}
         {chatId && <PreferenceSection title="Custom Tone & Ringtones" open={expandedSection === 'sounds'} onClick={() => toggleSection('sounds')}><ChatSoundPreferences chatId={chatId} /></PreferenceSection>}
-        {chatId && <PreferenceSection title="Story and profile privacy" open={expandedSection === 'privacy'} onClick={() => toggleSection('privacy')}><PrivacyToggle label="Show my profile photo" value={photoVisible} onChange={value => { setPhotoVisible(value); localStorage.setItem(photoKey, value ? '1' : '0'); }} /><PrivacyToggle label="Show my story" value={storyVisible} onChange={value => { setStoryVisible(value); localStorage.setItem(storyKey, value ? '1' : '0'); }} /><p className="mt-2 text-[11px] leading-4 text-gray-500">Choose visibility separately for this contact.</p></PreferenceSection>}
+        {chatId && <PreferenceSection title="Story and profile privacy" open={expandedSection === 'privacy'} onClick={() => toggleSection('privacy')}><PrivacyToggle label="Show my profile photo" value={photoVisible} onChange={value => { setPhotoVisible(value); localStorage.setItem(photoKey, value ? '1' : '0'); }} /><PrivacyToggle label="Show my story" value={storyVisible} onChange={value => { setStoryVisible(value); localStorage.setItem(storyKey, value ? '1' : '0'); }} /></PreferenceSection>}
         {chatId && <PreferenceSection title="Universal message" open={expandedSection === 'universal-message'} onClick={() => toggleSection('universal-message')}>
-            <p className="mb-2 text-[11px] leading-4 text-gray-400">Set one message for your profile and all conversations. It stays visible for 24 hours.</p>
             <textarea value={universalMessage} onChange={event => setUniversalMessage(event.target.value.slice(0, 160))} rows={3} maxLength={160} placeholder="Write a message for everyone…" className="w-full resize-none rounded-lg border border-gray-700 bg-[#202c33] px-3 py-2 text-sm text-white outline-none placeholder:text-gray-500 focus:border-[#00a884]" />
             <div className="mt-2 flex items-center justify-between gap-3"><span className="text-[11px] text-gray-500">{universalMessage.length}/160</span><button type="button" disabled={savingUniversalMessage} onClick={saveUniversalMessage} className="rounded-lg bg-[#00a884] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{savingUniversalMessage ? 'Saving…' : 'Save message'}</button></div>
             {universalMessageFeedback && <p role="status" className="mt-2 text-[11px] text-gray-300">{universalMessageFeedback}</p>}
@@ -343,9 +367,9 @@ const ChatPreferences = ({ wallpaper, onWallpaperChange, customWallpaper, onCust
     );
 };
 
-const PreferenceSection = ({ title, open, onClick, children }) => (
+const PreferenceSection = ({ title, label, open, onClick, children }) => (
     <section className="border-b border-gray-800 last:border-b-0">
-        <button type="button" onClick={onClick} aria-expanded={open} className="flex w-full items-center justify-between gap-3 rounded-lg px-1 py-3 text-left text-sm font-semibold text-white transition hover:bg-white/5">
+        <button type="button" onClick={onClick} aria-label={label} aria-expanded={open} className="flex w-full items-center justify-between gap-3 rounded-lg px-1 py-3 text-left text-sm font-semibold text-white transition hover:bg-white/5">
             <span>{title}</span><span className={`text-[#00a884] transition-transform ${open ? 'rotate-180' : ''}`}>⌄</span>
         </button>
         {open && <div className="pb-4 pt-1">{children}</div>}

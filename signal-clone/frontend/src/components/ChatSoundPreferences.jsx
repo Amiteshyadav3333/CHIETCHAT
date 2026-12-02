@@ -20,7 +20,7 @@ import {
     getStoredAudioData,
 } from '../utils/customNotificationSounds';
 
-export default function ChatSoundPreferences({ chatId, chatTitle = '' }) {
+export default function ChatSoundPreferences({ chatId }) {
     const [msgConfig, setMsgConfig] = useState(() => getSoundSetting(chatId, 'msg'));
     const [callConfig, setCallConfig] = useState(() => getSoundSetting(chatId, 'call'));
     const [previewing, setPreviewing] = useState(null); // 'msg' | 'call' | null
@@ -142,22 +142,6 @@ export default function ChatSoundPreferences({ chatId, chatTitle = '' }) {
 
     return (
         <div className="space-y-4 rounded-2xl border border-gray-800 bg-[#16222a]/90 p-4 shadow-lg backdrop-blur">
-            <div className="flex items-center justify-between border-b border-gray-800/80 pb-3">
-                <div className="flex items-center gap-2">
-                    <SpeakerWaveIcon className="h-5 w-5 text-[#00a884]" />
-                    <h4 className="text-sm font-bold text-white">Custom Tones & Ringtones</h4>
-                </div>
-                {chatTitle && (
-                    <span className="max-w-[130px] truncate text-[11px] font-medium text-gray-400">
-                        {chatTitle}
-                    </span>
-                )}
-            </div>
-
-            <p className="text-[11px] leading-relaxed text-gray-400">
-                Identify who is messaging or calling without looking at the screen by setting custom tones for this chat.
-            </p>
-
             {statusMsg && (
                 <div
                     className={`flex items-center gap-2 rounded-xl p-2.5 text-xs ${
@@ -182,15 +166,6 @@ export default function ChatSoundPreferences({ chatId, chatTitle = '' }) {
                         <SpeakerWaveIcon className="h-4 w-4 text-emerald-400" />
                         <span className="text-xs font-semibold text-white">Message Sound</span>
                     </div>
-                    {msgConfig.hasCustomAudio ? (
-                        <span className="rounded-md bg-emerald-500/20 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
-                            Custom Audio
-                        </span>
-                    ) : (
-                        <span className="rounded-md bg-gray-700/50 px-2 py-0.5 text-[10px] text-gray-300">
-                            Inbuilt Preset
-                        </span>
-                    )}
                 </div>
 
                 {msgConfig.hasCustomAudio && (
@@ -211,6 +186,7 @@ export default function ChatSoundPreferences({ chatId, chatTitle = '' }) {
 
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto_auto]">
                     <select
+                        aria-label="Message sound"
                         value={msgConfig.hasCustomAudio ? 'custom' : msgConfig.presetId}
                         onChange={(e) => {
                             if (e.target.value === 'upload') {
@@ -281,15 +257,6 @@ export default function ChatSoundPreferences({ chatId, chatTitle = '' }) {
                         <MusicalNoteIcon className="h-4 w-4 text-cyan-400" />
                         <span className="text-xs font-semibold text-white">Call Ringtone</span>
                     </div>
-                    {callConfig.hasCustomAudio ? (
-                        <span className="rounded-md bg-cyan-500/20 px-2 py-0.5 text-[10px] font-semibold text-cyan-300">
-                            Custom Song
-                        </span>
-                    ) : (
-                        <span className="rounded-md bg-gray-700/50 px-2 py-0.5 text-[10px] text-gray-300">
-                            Inbuilt Ringtone
-                        </span>
-                    )}
                 </div>
 
                 {callConfig.hasCustomAudio && (
@@ -310,6 +277,7 @@ export default function ChatSoundPreferences({ chatId, chatTitle = '' }) {
 
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto_auto]">
                     <select
+                        aria-label="Call ringtone"
                         value={callConfig.hasCustomAudio ? 'custom' : callConfig.presetId}
                         onChange={(e) => {
                             if (e.target.value === 'upload') {

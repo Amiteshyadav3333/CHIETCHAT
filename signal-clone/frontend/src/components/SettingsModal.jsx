@@ -870,33 +870,33 @@ const SettingsModal = ({ user, token, onClose, onLogout, onUserUpdate, theme, wa
                                 <ChevronRightIcon className="h-5 w-5 text-gray-500" />
                             </button>
                             <SettingsGroup>
-                                <SettingsRow icon={<SparklesIcon className="text-[#25d366]" />} title="App Feature Guide & Tour" subtitle="Interactive UI & Settings Tour — Learn every feature" onClick={() => go('guide')} />
+                                <SettingsRow icon={<SparklesIcon className="text-[#25d366]" />} title="App Feature Guide & Tour" onClick={() => go('guide')} />
                                 <SettingsRow icon={<SparklesIcon />} title="Ducor Premium" subtitle={getPremiumTier(user) > 0 ? `Active — ${['', 'Basic', 'Medium', 'Max'][getPremiumTier(user)]} plan features` : 'Invite 7 verified users to unlock every creator feature'} onClick={openPremium} />
                                 <SettingsRow icon={<span className="text-xl">文</span>} title="App language" subtitle={INDIAN_LANGUAGES.find(item => item[0] === appLanguage)?.[1] || 'English'} onClick={() => go('language')} />
-                                <SettingsRow icon={<KeyIcon />} title="Account" subtitle="Password, security and account controls" onClick={() => go('account')} />
-                                <SettingsRow icon={<LockClosedIcon />} title="Privacy" subtitle="Story, profile photo, last seen and online visibility" onClick={() => go('privacy')} />
-                                <SettingsRow icon={<ChatBubbleBottomCenterTextIcon />} title="Chats" subtitle="Appearance, media, privacy, sounds and message behaviour" onClick={() => go('chats')} />
-                                <SettingsRow icon={<FilmIcon />} title="Reels" subtitle="Feed, autoplay, sound and data usage" onClick={() => go('reels')} />
-                                <SettingsRow icon={<UserCircleIcon />} title="Social" subtitle="Default feed and video playback" onClick={() => go('social')} />
-                                <SettingsRow icon={<BellIcon />} title="Notifications" subtitle="Messages, calls and desktop alerts" onClick={() => go('notifications')} />
-                                <SettingsRow icon={<ComputerDesktopIcon />} title="Storage and data" subtitle="Auto-download and data saver" onClick={() => go('storage')} />
-                                <SettingsRow icon={<ChartBarIcon />} title="Your Activity" subtitle="Likes, comments, blocked accounts" onClick={() => { go('activity'); fetchActivity(); }} />
+                                <SettingsRow icon={<KeyIcon />} title="Account" onClick={() => go('account')} />
+                                <SettingsRow icon={<LockClosedIcon />} title="Privacy" onClick={() => go('privacy')} />
+                                <SettingsRow icon={<ChatBubbleBottomCenterTextIcon />} title="Chats" onClick={() => go('chats')} />
+                                <SettingsRow icon={<FilmIcon />} title="Reels" onClick={() => go('reels')} />
+                                <SettingsRow icon={<UserCircleIcon />} title="Social" onClick={() => go('social')} />
+                                <SettingsRow icon={<BellIcon />} title="Notifications" onClick={() => go('notifications')} />
+                                <SettingsRow icon={<ComputerDesktopIcon />} title="Storage and data" onClick={() => go('storage')} />
+                                <SettingsRow icon={<ChartBarIcon />} title="Your Activity" onClick={() => { go('activity'); fetchActivity(); }} />
                             </SettingsGroup>
                             <SectionLabel>Business tools</SectionLabel>
                             <SettingsGroup>
-                                <SettingsRow icon={<UserCircleIcon />} title="Business profile" subtitle="Professional account details" onClick={() => openBusiness('Business profile')} />
-                                <SettingsRow icon={<ShoppingBagIcon />} title="Catalog / Products" subtitle="Control catalog visibility" onClick={() => openBusiness('Catalog / Products')} />
-                                <SettingsRow icon={<CheckBadgeIcon />} title="Seller setup & hours" subtitle="Register your shop and manage opening time" onClick={() => openBusiness('Seller setup & hours')} />
-                                <SettingsRow icon={<ShoppingBagIcon />} title="Orders & delivery" subtitle="Set delivery options and manage orders" onClick={() => openBusiness('Orders & delivery')} />
-                                <SettingsRow icon={<ChatBubbleBottomCenterTextIcon />} title="Auto reply / Chatbot" subtitle="Welcome and away messages" onClick={() => openBusiness('Auto reply / Chatbot')} />
-                                <SettingsRow icon={<ChartBarIcon />} title="Analytics dashboard" subtitle="Account activity overview" onClick={() => openBusiness('Analytics dashboard')} />
+                                <SettingsRow icon={<UserCircleIcon />} title="Business profile" onClick={() => openBusiness('Business profile')} />
+                                <SettingsRow icon={<ShoppingBagIcon />} title="Catalog / Products" onClick={() => openBusiness('Catalog / Products')} />
+                                <SettingsRow icon={<CheckBadgeIcon />} title="Seller setup & hours" onClick={() => openBusiness('Seller setup & hours')} />
+                                <SettingsRow icon={<ShoppingBagIcon />} title="Orders & delivery" onClick={() => openBusiness('Orders & delivery')} />
+                                <SettingsRow icon={<ChatBubbleBottomCenterTextIcon />} title="Auto reply / Chatbot" onClick={() => openBusiness('Auto reply / Chatbot')} />
+                                <SettingsRow icon={<ChartBarIcon />} title="Analytics dashboard" onClick={() => openBusiness('Analytics dashboard')} />
                             </SettingsGroup>
                             <SectionLabel>Help</SectionLabel>
                             <SettingsGroup>
-                                <SettingsRow icon={<InformationCircleIcon />} title="About Ducor" subtitle="Features, technology, community and founder" onClick={() => go('about')} />
-                                <SettingsRow icon={<QuestionMarkCircleIcon />} title="Help center" subtitle="Password, deletion and support" onClick={() => go('help')} />
-                                <SettingsRow icon={<ShieldCheckIcon />} title="Terms and Conditions" subtitle="Open in a new tab" onClick={() => openLegal('/terms')} />
-                                <SettingsRow icon={<ShieldCheckIcon />} title="Privacy Policy" subtitle="Open in a new tab" onClick={() => openLegal('/privacy')} />
+                                <SettingsRow icon={<InformationCircleIcon />} title="About Ducor" onClick={() => go('about')} />
+                                <SettingsRow icon={<QuestionMarkCircleIcon />} title="Help center" onClick={() => go('help')} />
+                                <SettingsRow icon={<ShieldCheckIcon />} title="Terms and Conditions" onClick={() => openLegal('/terms')} />
+                                <SettingsRow icon={<ShieldCheckIcon />} title="Privacy Policy" onClick={() => openLegal('/privacy')} />
                             </SettingsGroup>
                             <div className="mx-5 my-6 grid gap-3 sm:grid-cols-2">
                                 <button onClick={() => setShowDownloadPopup(true)} className="flex items-center justify-center gap-3 rounded-lg border border-[#00a884]/35 bg-[#00a884]/10 py-3 text-sm font-semibold text-[#53d8b3] transition hover:bg-[#00a884]/20">
@@ -985,8 +985,8 @@ const SettingsModal = ({ user, token, onClose, onLogout, onUserUpdate, theme, wa
                         <>
                             <Hero icon={<ShieldCheckIcon />} title="Account security" text="Manage your sign-in password, sessions, and two-factor authentication." />
                             <SettingsGroup>
-                                <SettingsRow icon={<KeyIcon />} title="Change password" subtitle="Verify your current password first" onClick={() => go('password')} />
-                                <SettingsRow icon={<TrashIcon />} title="Delete account" subtitle="Permanently remove your account and data" onClick={() => go('delete')} danger />
+                                <SettingsRow icon={<KeyIcon />} title="Change password" onClick={() => go('password')} />
+                                <SettingsRow icon={<TrashIcon />} title="Delete account" onClick={() => go('delete')} danger />
                             </SettingsGroup>
                             <SectionLabel>Advanced security</SectionLabel>
                             <SettingsGroup>
@@ -999,13 +999,11 @@ const SettingsModal = ({ user, token, onClose, onLogout, onUserUpdate, theme, wa
                                 <SettingsRow 
                                     icon={<ComputerDesktopIcon />} 
                                     title="Active device sessions" 
-                                    subtitle="View and manage other logged-in devices" 
                                     onClick={() => { fetchSessions(); go('sessions'); }} 
                                 />
                                 <SettingsRow
                                     icon={<ShieldCheckIcon />}
                                     title={user?.recoveryKeyEnabled ? 'Replace chat recovery code' : 'Create chat recovery code'}
-                                    subtitle="Required to recover encrypted chats after password reset"
                                     onClick={createRecoveryCode}
                                 />
                                 <InfoRow title="Email verified" text="Your registered email is verified and can be used for account recovery." />
@@ -1027,7 +1025,6 @@ const SettingsModal = ({ user, token, onClose, onLogout, onUserUpdate, theme, wa
                                 <SettingsToggle 
                                     icon={<EyeSlashIcon />} 
                                     title="Hide last seen" 
-                                    subtitle="Hide your last seen from everyone, with selected profile exceptions"
                                     value={prefs.hideLastSeen}
                                     onClick={() => handleTogglePrivacy('hideLastSeen', !prefs.hideLastSeen)}
                                 />
@@ -1035,14 +1032,12 @@ const SettingsModal = ({ user, token, onClose, onLogout, onUserUpdate, theme, wa
                                 <SettingsToggle 
                                     icon={<EyeSlashIcon />} 
                                     title="Hide online status" 
-                                    subtitle="Your online badge will not be shown to others" 
                                     value={prefs.hideOnlineStatus}
                                     onClick={() => handleTogglePrivacy('hideOnlineStatus', !prefs.hideOnlineStatus)}
                                 />
                                 <SettingsToggle 
                                     icon={<ShieldCheckIcon />} 
                                     title="Read receipts (Blue tick)" 
-                                    subtitle="Send and receive read confirmation checkmarks" 
                                     value={prefs.readReceipts}
                                     onClick={() => handleTogglePrivacy('readReceipts', !prefs.readReceipts)}
                                 />
@@ -1064,14 +1059,14 @@ const SettingsModal = ({ user, token, onClose, onLogout, onUserUpdate, theme, wa
                                     options={[["nobody", "Nobody (username only)"], ["contacts", "My Contacts"], ["everyone", "Everyone"]]}
                                 />
                                 <InfoRow title="Groups stay private" text="Your phone number is never displayed in group member lists. Members see only your username and unique Ducor ID." />
-                                <SettingsRow icon={<ShieldCheckIcon />} title="Read Privacy Policy" subtitle="Scrollable details about your data and privacy controls" onClick={() => window.open('/privacy', '_blank', 'noopener,noreferrer')} />
+                                <SettingsRow icon={<ShieldCheckIcon />} title="Read Privacy Policy" onClick={() => window.open('/privacy', '_blank', 'noopener,noreferrer')} />
                             </SettingsGroup>
                             
                             <SectionLabel>Security</SectionLabel>
                             <SettingsGroup>
-                                <SettingsToggle icon={<LockClosedIcon />} title="App lock" subtitle="Require a 4–6 digit PIN when this browser opens" value={prefs.appLock} onClick={toggleAppLock} />
-                                <SettingsToggle icon={<ChatBubbleBottomCenterTextIcon />} title="Lock chat area" subtitle="Keep chats behind your PIN while Social and Reels stay available" value={prefs.chatAreaLock} onClick={toggleChatAreaLock} />
-                                <SettingsToggle icon={<ShieldCheckIcon />} title="Spam detection" subtitle="Warn about suspicious links and repeated unknown messages" value={prefs.spamDetection} onClick={() => togglePref('spamDetection', 'spam_detection')} />
+                                <SettingsToggle icon={<LockClosedIcon />} title="App lock" value={prefs.appLock} onClick={toggleAppLock} />
+                                <SettingsToggle icon={<ChatBubbleBottomCenterTextIcon />} title="Lock chat area" value={prefs.chatAreaLock} onClick={toggleChatAreaLock} />
+                                <SettingsToggle icon={<ShieldCheckIcon />} title="Spam detection" value={prefs.spamDetection} onClick={() => togglePref('spamDetection', 'spam_detection')} />
                                 <InfoRow title="End-to-end encryption" text="Messages and calls are secured between participants using RSA-256 and AES-GCM envelopes." />
                                 <InfoRow title="Blocked contacts" text="Block or unblock a user from that contact's chat info." />
                             </SettingsGroup>
@@ -1157,7 +1152,7 @@ const SettingsModal = ({ user, token, onClose, onLogout, onUserUpdate, theme, wa
                         <>
                             <SectionLabel>AI communication assistant</SectionLabel>
                             <SettingsGroup>
-                                <SettingsToggle icon={<SparklesIcon />} title="Show Smart Space in composer menu" subtitle="Adds a shortcut to the chat attachment menu" value={smartSpaceButtonEnabled} onClick={() => onSmartSpaceButtonChange?.(!smartSpaceButtonEnabled)} />
+                                <SettingsToggle icon={<SparklesIcon />} title="Show Smart Space in composer menu" value={smartSpaceButtonEnabled} onClick={() => onSmartSpaceButtonChange?.(!smartSpaceButtonEnabled)} />
                             </SettingsGroup>
                             <SectionLabel>Display</SectionLabel>
                             <SettingsGroup>
@@ -1165,16 +1160,16 @@ const SettingsModal = ({ user, token, onClose, onLogout, onUserUpdate, theme, wa
                                 <ChoiceRow title="Default chat wallpaper" value={wallpaper} onChange={val => { onWallpaperChange?.(val); persistUi({ wallpaper: val }); }} options={[['white', 'Cloud'], ['gradient', 'Midnight'], ['dots', 'Night dots'], ['emerald', 'Emerald'], ['sunset', 'Sunset'], ['ocean', 'Ocean'], ['lavender', 'Lavender'], ['rose', 'Rose'], ['sand', 'Warm sand'], ['aurora', 'Aurora'], ['custom', 'My picture']]} />
                                 <ChoiceRow title="Font size" value={fontSize} onChange={val => { setFontSize(val); localStorage.setItem('chat_font_size', val); persistUi({ fontSize: val }); }} options={[['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']]} />
                                 <ChoiceRow title="Chat font" value={customFont} onChange={val => { setCustomFont(val); localStorage.setItem('chat_custom_font', val); persistUi({ customFont: val }); }} options={[['system', 'System'], ['rounded', 'Rounded'], ['serif', 'Classic Serif'], ['mono', 'Mono']]} />
-                                <SettingsToggle icon={<FilmIcon />} title="Animated theme" subtitle="Subtle moving wallpaper effects" value={prefs.animatedTheme} onClick={() => togglePref('animatedTheme', 'animated_theme')} />
-                                <SettingsToggle icon={<EyeSlashIcon />} title="Snap Mode by default" subtitle="New contact chats use a 10-minute timer and restrict saving/forwarding" value={prefs.snapModeDefault} onClick={() => togglePref('snapModeDefault', 'snap_mode_default')} />
-                                <SettingsToggle icon={<ShieldCheckIcon />} title="Spam link detection" subtitle="Warn before sending suspicious links or repeated spam" value={prefs.spamDetection} onClick={() => togglePref('spamDetection', 'spam_detection')} />
-                                <SettingsToggle icon={<EyeSlashIcon />} title="Incognito keyboard" subtitle="Ask supported keyboards not to learn what you type" value={prefs.incognitoKeyboard} onClick={() => togglePref('incognitoKeyboard', 'incognito_keyboard')} />
+                                <SettingsToggle icon={<FilmIcon />} title="Animated theme" value={prefs.animatedTheme} onClick={() => togglePref('animatedTheme', 'animated_theme')} />
+                                <SettingsToggle icon={<EyeSlashIcon />} title="Snap Mode by default" value={prefs.snapModeDefault} onClick={() => togglePref('snapModeDefault', 'snap_mode_default')} />
+                                <SettingsToggle icon={<ShieldCheckIcon />} title="Spam link detection" value={prefs.spamDetection} onClick={() => togglePref('spamDetection', 'spam_detection')} />
+                                <SettingsToggle icon={<EyeSlashIcon />} title="Incognito keyboard" value={prefs.incognitoKeyboard} onClick={() => togglePref('incognitoKeyboard', 'incognito_keyboard')} />
                             </SettingsGroup>
                             <label className="mx-5 mt-4 flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-[#00a884]/50 bg-[#00a884]/10 p-4 text-sm font-semibold text-white"><PhotoIcon className="h-6 w-6 text-[#00a884]" /><span><span className="block">Upload custom wallpaper</span><span className="block text-xs font-normal text-gray-400">JPG, PNG or a downloaded picture, up to 12 MB</span></span><input type="file" accept="image/*" hidden onChange={event => uploadCustomWallpaper(event.target.files?.[0])} /></label>
                             <SectionLabel>Chat media and alerts</SectionLabel>
                             <SettingsGroup>
-                                <SettingsRow icon={<BellIcon />} title="Message and call notifications" subtitle="Sounds, desktop alerts and personal notification sound" onClick={() => go('notifications')} />
-                                <SettingsRow icon={<ComputerDesktopIcon />} title="Media and storage" subtitle="Auto-download, data saver and HD uploads" onClick={() => go('storage')} />
+                                <SettingsRow icon={<BellIcon />} title="Message and call notifications" onClick={() => go('notifications')} />
+                                <SettingsRow icon={<ComputerDesktopIcon />} title="Media and storage" onClick={() => go('storage')} />
                             </SettingsGroup>
                             <div className="mx-5 mt-4 rounded-xl border border-gray-800 bg-[#202c33] p-4">
                                 <label className="text-sm font-medium text-white">Sent bubble colour</label>
@@ -1195,9 +1190,9 @@ const SettingsModal = ({ user, token, onClose, onLogout, onUserUpdate, theme, wa
                             </SettingsGroup>
                             <SectionLabel>Playback</SectionLabel>
                             <SettingsGroup>
-                                <SettingsToggle icon={<FilmIcon />} title="Autoplay reels" subtitle="Play the visible reel automatically" value={prefs.reelsAutoplay} onClick={() => togglePref('reelsAutoplay', 'reels_autoplay')} />
-                                <SettingsToggle icon={<BellIcon />} title="Start reels muted" subtitle="Keep reel video and attached music muted until you tap" value={prefs.reelsMuted} onClick={() => togglePref('reelsMuted', 'reels_muted')} />
-                                <SettingsToggle icon={<ChartBarIcon />} title="Reels data saver" subtitle="Load video metadata first and reduce background downloading" value={prefs.reelsDataSaver} onClick={() => togglePref('reelsDataSaver', 'reels_data_saver')} />
+                                <SettingsToggle icon={<FilmIcon />} title="Autoplay reels" value={prefs.reelsAutoplay} onClick={() => togglePref('reelsAutoplay', 'reels_autoplay')} />
+                                <SettingsToggle icon={<BellIcon />} title="Start reels muted" value={prefs.reelsMuted} onClick={() => togglePref('reelsMuted', 'reels_muted')} />
+                                <SettingsToggle icon={<ChartBarIcon />} title="Reels data saver" value={prefs.reelsDataSaver} onClick={() => togglePref('reelsDataSaver', 'reels_data_saver')} />
                             </SettingsGroup>
                             <InfoRow title="Content safety" text="Every uploaded reel is checked server-side and explicit adult content scoring 90% or higher is blocked." />
                         </>
@@ -1211,8 +1206,8 @@ const SettingsModal = ({ user, token, onClose, onLogout, onUserUpdate, theme, wa
                             </SettingsGroup>
                             <SectionLabel>Videos</SectionLabel>
                             <SettingsGroup>
-                                <SettingsToggle icon={<FilmIcon />} title="Autoplay social videos" subtitle="Start post videos automatically when the feed opens" value={prefs.socialAutoplayVideos} onClick={() => togglePref('socialAutoplayVideos', 'social_autoplay_videos')} />
-                                <SettingsToggle icon={<BellIcon />} title="Start social videos muted" subtitle="Video sound stays off until you enable it in the player" value={prefs.socialMutedVideos} onClick={() => togglePref('socialMutedVideos', 'social_muted_videos')} />
+                                <SettingsToggle icon={<FilmIcon />} title="Autoplay social videos" value={prefs.socialAutoplayVideos} onClick={() => togglePref('socialAutoplayVideos', 'social_autoplay_videos')} />
+                                <SettingsToggle icon={<BellIcon />} title="Start social videos muted" value={prefs.socialMutedVideos} onClick={() => togglePref('socialMutedVideos', 'social_muted_videos')} />
                             </SettingsGroup>
                             <InfoRow title="Content safety" text="Social photo and video uploads are checked before publishing; explicit adult content scoring 90% or higher is rejected." />
                         </>
@@ -1221,9 +1216,9 @@ const SettingsModal = ({ user, token, onClose, onLogout, onUserUpdate, theme, wa
                     {screen === 'notifications' && (
                         <>
                             <SettingsGroup>
-                                <SettingsToggle icon={<BellIcon />} title="Message sounds" subtitle="Play sounds for new messages" value={prefs.messageSounds} onClick={() => togglePref('messageSounds', 'message_sounds')} />
-                                <SettingsToggle icon={<ComputerDesktopIcon />} title="Desktop alerts" subtitle="Show notifications while using the app" value={prefs.desktopAlerts} onClick={() => togglePref('desktopAlerts', 'desktop_alerts')} />
-                                <SettingsToggle icon={<BellIcon />} title="Call sounds" subtitle="Play a ringtone for incoming calls" value={prefs.callSounds} onClick={() => togglePref('callSounds', 'call_sounds')} />
+                                <SettingsToggle icon={<BellIcon />} title="Message sounds" value={prefs.messageSounds} onClick={() => togglePref('messageSounds', 'message_sounds')} />
+                                <SettingsToggle icon={<ComputerDesktopIcon />} title="Desktop alerts" value={prefs.desktopAlerts} onClick={() => togglePref('desktopAlerts', 'desktop_alerts')} />
+                                <SettingsToggle icon={<BellIcon />} title="Call sounds" value={prefs.callSounds} onClick={() => togglePref('callSounds', 'call_sounds')} />
                             </SettingsGroup>
 
                             {/* Special Message Sound / Song Upload */}
@@ -1243,9 +1238,6 @@ const SettingsModal = ({ user, token, onClose, onLogout, onUserUpdate, theme, wa
                                         </span>
                                     )}
                                 </div>
-                                <p className="text-xs text-gray-400">
-                                    Choose an inbuilt alert tone or upload any MP3/music song from your device to play whenever a new message arrives.
-                                </p>
 
                                 {globalMsgSound.hasCustomAudio && (
                                     <div className="flex items-center justify-between rounded-xl bg-black/30 px-3 py-2 text-xs text-gray-300 border border-emerald-500/20">
@@ -1325,9 +1317,6 @@ const SettingsModal = ({ user, token, onClose, onLogout, onUserUpdate, theme, wa
                                         </span>
                                     )}
                                 </div>
-                                <p className="text-xs text-gray-400">
-                                    Upload your favorite music track or song directly from your phone/gallery to ring during incoming voice and video calls.
-                                </p>
 
                                 {globalCallSound.hasCustomAudio && (
                                     <div className="flex items-center justify-between rounded-xl bg-black/30 px-3 py-2 text-xs text-gray-300 border border-cyan-500/20">
@@ -1396,9 +1385,9 @@ const SettingsModal = ({ user, token, onClose, onLogout, onUserUpdate, theme, wa
                         <>
                             <Hero icon={<ComputerDesktopIcon />} title="Storage and network" text="Choose how Ducor uses bandwidth on this device." />
                             <SettingsGroup>
-                                <SettingsToggle icon={<ComputerDesktopIcon />} title="Media auto-download" subtitle="Automatically download received media" value={prefs.mediaAutoDownload} onClick={() => togglePref('mediaAutoDownload', 'media_auto_download')} />
-                                <SettingsToggle icon={<ChartBarIcon />} title="Data saver" subtitle="Reduce media quality on limited networks" value={prefs.dataSaver} onClick={() => togglePref('dataSaver', 'data_saver')} />
-                                <SettingsToggle icon={<PhotoIcon />} title="HD media" subtitle="Send original-quality images and videos with lighter compression" value={prefs.hdMedia} onClick={() => togglePref('hdMedia', 'hd_media')} />
+                                <SettingsToggle icon={<ComputerDesktopIcon />} title="Media auto-download" value={prefs.mediaAutoDownload} onClick={() => togglePref('mediaAutoDownload', 'media_auto_download')} />
+                                <SettingsToggle icon={<ChartBarIcon />} title="Data saver" value={prefs.dataSaver} onClick={() => togglePref('dataSaver', 'data_saver')} />
+                                <SettingsToggle icon={<PhotoIcon />} title="HD media" value={prefs.hdMedia} onClick={() => togglePref('hdMedia', 'hd_media')} />
                             </SettingsGroup>
                         </>
                     )}
@@ -1416,8 +1405,8 @@ const SettingsModal = ({ user, token, onClose, onLogout, onUserUpdate, theme, wa
                                     <Field label="Support phone" value={businessData.profile.supportPhone} onChange={value => setBusinessData(current => ({ ...current, profile: { ...current.profile, supportPhone: value } }))} />
                                     <Field label="Website" value={businessData.profile.websiteUrl} onChange={value => setBusinessData(current => ({ ...current, profile: { ...current.profile, websiteUrl: value } }))} />
                                     <Field label="Opening hours" value={businessData.profile.openingHours} onChange={value => setBusinessData(current => ({ ...current, profile: { ...current.profile, openingHours: value } }))} placeholder="Mon–Sat, 9:00 AM–7:00 PM" />
-                                    <SettingsToggle icon={<ShoppingBagIcon />} title="List my shop in Shopping" subtitle="Let customers discover your shop and catalog" value={businessData.profile.marketplaceEnabled} onClick={() => setBusinessData(current => ({ ...current, profile: { ...current.profile, marketplaceEnabled: !current.profile.marketplaceEnabled, catalogVisible: true } }))} />
-                                    <SettingsToggle icon={<EyeSlashIcon />} title="Show catalog on my profile" subtitle="Display products on your business profile" value={businessData.profile.catalogVisible} onClick={() => setBusinessData(current => ({ ...current, profile: { ...current.profile, catalogVisible: !current.profile.catalogVisible } }))} />
+                                    <SettingsToggle icon={<ShoppingBagIcon />} title="List my shop in Shopping" value={businessData.profile.marketplaceEnabled} onClick={() => setBusinessData(current => ({ ...current, profile: { ...current.profile, marketplaceEnabled: !current.profile.marketplaceEnabled, catalogVisible: true } }))} />
+                                    <SettingsToggle icon={<EyeSlashIcon />} title="Show catalog on my profile" value={businessData.profile.catalogVisible} onClick={() => setBusinessData(current => ({ ...current, profile: { ...current.profile, catalogVisible: !current.profile.catalogVisible } }))} />
                                     <PrimaryButton busy={busy}>Save business profile</PrimaryButton>
                                 </SettingsForm>
                             )}
@@ -1430,7 +1419,7 @@ const SettingsModal = ({ user, token, onClose, onLogout, onUserUpdate, theme, wa
                                         <Field label="Price (₹)" type="number" value={newProduct.price} onChange={value => setNewProduct({ ...newProduct, price: value })} required />
                                         <Field label="Affiliate commission (%)" type="number" value={newProduct.affiliateCommissionPercent} onChange={value => setNewProduct({ ...newProduct, affiliateCommissionPercent: value })} />
                                         <Field label="Product image URL" value={newProduct.imageUrl} onChange={value => setNewProduct({ ...newProduct, imageUrl: value })} placeholder="https://…" />
-                                        <SettingsToggle icon={<ShoppingBagIcon />} title="In stock" subtitle="Customers can see availability" value={newProduct.inStock} onClick={() => setNewProduct({ ...newProduct, inStock: !newProduct.inStock })} />
+                                        <SettingsToggle icon={<ShoppingBagIcon />} title="In stock" value={newProduct.inStock} onClick={() => setNewProduct({ ...newProduct, inStock: !newProduct.inStock })} />
                                         <PrimaryButton busy={busy}>Add product</PrimaryButton>
                                     </form>
                                     <div className="space-y-3">
@@ -1456,7 +1445,7 @@ const SettingsModal = ({ user, token, onClose, onLogout, onUserUpdate, theme, wa
                                         <Field label="Customer support email" type="email" value={businessData.profile.supportEmail} onChange={value => setBusinessData(current => ({ ...current, profile: { ...current.profile, supportEmail: value } }))} />
                                         <Field label="Customer support phone" value={businessData.profile.supportPhone} onChange={value => setBusinessData(current => ({ ...current, profile: { ...current.profile, supportPhone: value } }))} />
                                         <Field label="Shop website" value={businessData.profile.websiteUrl} onChange={value => setBusinessData(current => ({ ...current, profile: { ...current.profile, websiteUrl: value } }))} />
-                                        <SettingsToggle icon={<ShoppingBagIcon />} title="List this shop in Shopping" subtitle="Customers can find your shop after seller approval" value={businessData.profile.marketplaceEnabled} onClick={() => setBusinessData(current => ({ ...current, profile: { ...current.profile, marketplaceEnabled: !current.profile.marketplaceEnabled, catalogVisible: true } }))} />
+                                        <SettingsToggle icon={<ShoppingBagIcon />} title="List this shop in Shopping" value={businessData.profile.marketplaceEnabled} onClick={() => setBusinessData(current => ({ ...current, profile: { ...current.profile, marketplaceEnabled: !current.profile.marketplaceEnabled, catalogVisible: true } }))} />
                                         <PrimaryButton busy={busy}>Save shop profile</PrimaryButton>
                                     </SettingsForm></section>
                                     <div className="rounded-xl border border-white/10 bg-[#182329] p-4"><p className="text-sm font-bold text-white">Seller review: <span className="capitalize text-emerald-300">{businessData.seller.status.replaceAll('_', ' ')}</span></p><p className="mt-1 text-xs leading-5 text-gray-400">Complete your shop profile first. The marketplace listing opens after seller review. Legal information is private and only available to authorized review staff.</p>{businessData.seller.encryptionUnavailable && <p className="mt-2 text-sm text-amber-300">Seller verification data is locked because the encryption key does not match. Restore the original stable key in Render before editing or submitting this application.</p>}{businessData.seller.reviewNote && <p className="mt-2 text-sm text-amber-300">{businessData.seller.reviewNote}</p>}</div>
@@ -1483,7 +1472,7 @@ const SettingsModal = ({ user, token, onClose, onLogout, onUserUpdate, theme, wa
                             )}
                             {businessTitle === 'Auto reply / Chatbot' && (
                                 <SettingsForm onSubmit={saveBusinessAutomation}>
-                                    <SettingsToggle icon={<ChatBubbleBottomCenterTextIcon />} title="Enable business auto reply" subtitle="Respond automatically when a customer messages" value={businessData.automation.enabled} onClick={() => setBusinessData(current => ({ ...current, automation: { ...current.automation, enabled: !current.automation.enabled } }))} />
+                                    <SettingsToggle icon={<ChatBubbleBottomCenterTextIcon />} title="Enable business auto reply" value={businessData.automation.enabled} onClick={() => setBusinessData(current => ({ ...current, automation: { ...current.automation, enabled: !current.automation.enabled } }))} />
                                     <SettingsToggle icon={<SparklesIcon />} title="AI customer support" subtitle="Opt in: while your app is online, customer messages are processed by the configured AI provider. Enabling this also turns on auto-replies; AI replies are labeled." value={businessData.automation.aiEnabled} onClick={() => setBusinessData(current => { const aiEnabled = !current.automation.aiEnabled; return { ...current, automation: { ...current.automation, aiEnabled, enabled: aiEnabled || current.automation.enabled } }; })} />
                                     <Field label="Welcome reply" value={businessData.automation.welcomeMessage} onChange={value => setBusinessData(current => ({ ...current, automation: { ...current.automation, welcomeMessage: value } }))} />
                                     <Field label="Away message" value={businessData.automation.awayMessage} onChange={value => setBusinessData(current => ({ ...current, automation: { ...current.automation, awayMessage: value } }))} />
@@ -1630,8 +1619,8 @@ const SettingsModal = ({ user, token, onClose, onLogout, onUserUpdate, theme, wa
                             <Hero icon={<LifebuoyIcon />} title="How can we help?" text="Manage account access and sensitive account actions from one secure place." />
                             <SectionLabel>Account management</SectionLabel>
                             <SettingsGroup>
-                                <SettingsRow icon={<KeyIcon />} title="Change your password" subtitle="Update your password securely" onClick={() => go('password')} />
-                                <SettingsRow icon={<TrashIcon />} title="Delete your account" subtitle="Understand and permanently delete your account" onClick={() => go('delete')} danger />
+                                <SettingsRow icon={<KeyIcon />} title="Change your password" onClick={() => go('password')} />
+                                <SettingsRow icon={<TrashIcon />} title="Delete your account" onClick={() => go('delete')} danger />
                             </SettingsGroup>
                             <SectionLabel>Popular help</SectionLabel>
                             <SettingsGroup>

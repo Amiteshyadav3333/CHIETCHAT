@@ -1,0 +1,69 @@
+.guest-call-page {
+  min-height: 100dvh;
+  color: #f5f7fc;
+  background: radial-gradient(ellipse at 18% 0%, #253d55, transparent 54%), #0c1420;
+  padding: clamp(16px, 4vw, 36px);
+  padding-top: max(16px, env(safe-area-inset-top));
+  padding-bottom: max(24px, env(safe-area-inset-bottom));
+}
+.guest-call-layout { width: min(1200px, 100%); margin-inline: auto; display: grid; gap: 18px; }
+.guest-call-header { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 20px; padding-block: 4px 14px; border-bottom: 1px solid #f5f7fc23; }
+.guest-call-header h1 { margin: 0; font-size: clamp(20px, 3.4vw, 30px); font-weight: 750; }
+.guest-call-brand { display: flex; align-items: center; gap: 9px; font-size: 15px; font-weight: 700; }
+.guest-call-brand img { width: 34px; height: 34px; border-radius: 9px; }
+.guest-call-count { margin-left: auto; color: #c5d3e1; font-size: 13px; }
+.guest-call-join { display: grid; gap: 16px; width: min(100%, 420px); margin: clamp(18px, 10vh, 100px) auto 0; padding: clamp(18px, 5vw, 28px); border: 1px solid #40566c; border-radius: 22px; background: #172535; box-shadow: 0 18px 48px #030a1470; }
+.guest-call-join h2 { font-size: 24px; font-weight: 750; }
+.guest-call-entry-icon { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 15px; background: #284f4c; color: #b4f4da; }
+.guest-call-entry-icon svg { width: 24px; height: 24px; }
+.guest-call-input { min-height: 48px; padding: 10px 12px; color: inherit; background: #0e1a27; border: 1px solid #4d6984; border-radius: 11px; font-size: 16px; }
+.guest-call-primary, .guest-call-admit { min-height: 44px; border-radius: 11px; background: #a4edcf; color: #10271f; font-weight: 750; }
+.guest-call-primary:disabled { opacity: .65; }
+.guest-call-status { display: flex; align-items: center; gap: 9px; padding: 12px 14px; margin: 0; border: 1px solid #3d536a; background: #172a3b; border-radius: 11px; color: #def0f9; font-size: 14px; }
+.guest-call-status svg, .guest-call-controls svg { width: 22px; height: 22px; flex-shrink: 0; }
+.guest-call-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); align-items: start; }
+.guest-call-self, .guest-call-person { min-width: 0; position: relative; }
+.guest-call-tile { position: relative; display: grid; place-items: center; min-height: 152px; aspect-ratio: 16 / 10; overflow: hidden; border-radius: 16px; border: 1px solid #344a60; background: radial-gradient(ellipse, #2d4861, #142334); }
+.guest-call-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #080f18; }
+.guest-call-video-room .guest-call-self video { transform: scaleX(-1); }
+.guest-call-avatar { position: relative; width: clamp(56px, 12vw, 102px); aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; background: #456884; border: 1px solid #7298b6; color: white; font-size: clamp(24px, 5vw, 42px); font-weight: 740; }
+.guest-call-name { position: absolute; bottom: 10px; left: 10px; max-width: calc(100% - 20px); overflow-wrap: anywhere; padding: 4px 8px; border-radius: 7px; background: #081422e8; font-size: 13px; }
+.guest-call-audio-room { background: radial-gradient(ellipse at 50% 25%, #244e4c, #122631 55%, #0c1420); }
+.guest-call-audio-room .guest-call-grid { width: min(100%, 700px); justify-self: center; }
+.guest-call-audio-room .guest-call-tile { background: #152a36; border-color: #395464; min-height: clamp(132px, 28vw, 180px); }
+.guest-call-audio-room .guest-call-name { position: static; align-self: start; background: transparent; text-align: center; font-weight: 650; }
+.guest-call-audio-room .guest-call-avatar { align-self: end; }
+.guest-call-play-audio, .guest-call-remove { min-height: 44px; padding: 8px; color: #d8e8f5; font-size: 13px; }
+.guest-call-play-audio { z-index: 1; position: absolute; top: 5px; right: 5px; border-radius: 9px; background: #243d53; }
+.guest-call-lobby { padding: 14px; border: 1px solid #3a526a; border-radius: 15px; background: #142334; }
+.guest-call-lobby-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding-top: 8px; }
+.guest-call-request-name { min-width: 0; flex: 1 1 120px; overflow-wrap: anywhere; }
+.guest-call-admit, .guest-call-decline { min-height: 44px; padding-inline: 14px; }
+.guest-call-decline { border-radius: 11px; background: #293d51; }
+.guest-call-controls { position: sticky; bottom: max(0px, env(safe-area-inset-bottom)); z-index: 3; justify-self: center; display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; padding: 10px 14px; border: 1px solid #42576b; border-radius: 20px; background: #152537fa; box-shadow: 0 10px 28px #030a1480; }
+.guest-call-controls button { display: grid; justify-items: center; align-content: start; gap: 5px; min-width: 72px; min-height: 66px; padding: 2px 4px; border-radius: 10px; font-size: 12px; }
+.guest-call-control-icon { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: #344a5f; color: #f5f7fc; }
+.guest-call-controls button:hover .guest-call-control-icon { background: #46637f; }
+.guest-call-controls button[aria-pressed=true] .guest-call-control-icon { background: #ffe0bf; color: #322010; }
+.guest-call-controls .guest-call-end .guest-call-control-icon { background: #bb3452; }
+.guest-call-mic-off { position: relative; }
+.guest-call-mic-off::after { content: ''; position: absolute; width: 23px; height: 2px; background: currentColor; transform: rotate(-45deg); }
+.guest-call-page :focus-visible { outline: 2px solid #9af3d4; outline-offset: 3px; }
+@media (max-width: 640px) {
+  .guest-call-layout { gap: 12px; }
+  .guest-call-header { gap: 8px 12px; padding-bottom: 10px; }
+  .guest-call-brand img { width: 28px; height: 28px; }
+  .guest-call-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .guest-call-grid > :only-child { grid-column: 1 / -1; }
+  .guest-call-tile { min-height: 110px; }
+  .guest-call-video-room .guest-call-pair { position: relative; display: block; }
+  .guest-call-video-room .guest-call-pair .guest-call-person .guest-call-tile { height: clamp(240px, 54dvh, 520px); aspect-ratio: auto; }
+  .guest-call-video-room .guest-call-pair .guest-call-self { position: absolute; z-index: 2; top: 12px; right: 12px; width: min(28%, 116px); }
+  .guest-call-video-room .guest-call-pair .guest-call-self .guest-call-tile { min-height: 0; aspect-ratio: 3 / 4; border-color: #91abc3; }
+  .guest-call-video-room .guest-call-pair .guest-call-self .guest-call-avatar { width: 42px; font-size: 20px; }
+  .guest-call-video-room .guest-call-pair .guest-call-self .guest-call-name { bottom: 4px; left: 4px; }
+  .guest-call-controls { width: 100%; gap: 6px; }
+}
+@media (min-width: 641px) {
+  .guest-call-video-room .guest-call-pair { grid-template-columns: minmax(160px, 1fr) minmax(0, 3fr); }
+}

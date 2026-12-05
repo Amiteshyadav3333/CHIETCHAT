@@ -72,3 +72,12 @@
     .tour-phone { transition: none; }
     .tour-stage:hover .tour-phone { transform: rotateY(-22deg) rotateX(9deg) rotateZ(-9deg); }
 }
+.tour-posters { padding-block: 28px 46px; border-top: 1px solid #ffffff22; }
+.tour-posters h2 { margin-bottom: 18px; font-size: clamp(2rem, 4vw, 3.5rem); font-weight: 800; letter-spacing: -.045em; }
+.tour-poster-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: clamp(10px,2vw,20px); }
+.tour-poster { display: block; min-width: 0; border: 1px solid #ffffff30; border-radius: 14px; overflow: hidden; background: #162139; box-shadow: 0 10px 22px #05081270; }
+.tour-poster img { width: 100%; height: auto; aspect-ratio: 1143 / 2048; object-fit: contain; }
+.tour-poster span { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 10px; font-size: .84rem; font-weight: 700; }
+.tour-poster:hover, .tour-poster:focus-visible { border-color: #ffad68; }
+@media (max-width: 880px) { .tour-poster-grid { grid-template-columns: repeat(3,minmax(0,1fr)); } }
+@media (max-width: 600px) { .tour-poster-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }

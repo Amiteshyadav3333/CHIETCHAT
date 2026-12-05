@@ -32,6 +32,19 @@ const scenes = [
     ['Create', 'social.jpg', 'Ducor social feed', VideoCameraIcon],
     ['AI', 'smart.jpg', 'Smart tools in the Ducor chat composer', SparklesIcon],
 ];
+const posters = [
+    ['shared-board', 'Real-Time Shared Board'], ['bell-nudges', 'Bell Nudges'],
+    ['animated-profiles', 'Special Status & Animated DPs'], ['ai-grammar', 'AI Grammar & Smart Tone'],
+    ['private-group-chats', 'Private & Group Chats'], ['guest-call-links', 'Guest Call Links'],
+    ['hd-video', 'HD Video Calling'], ['live-typing', 'Live Note & Typing'],
+    ['create-group', 'Create a Group'], ['schedule-messages', 'Schedule Messages'],
+    ['snap-mode', 'Snap Mode'], ['translation', 'Message Translation'],
+    ['rich-attachments', 'Rich Chat Attachments'], ['daily-work', 'Share Daily Work'],
+    ['reels', 'Reels & Reactions'], ['live-podcasts', 'Live Podcasts'],
+    ['ai-smart-space', 'AI Smart Space'], ['ai-companion', 'AI Companion'],
+    ['online-shop', 'Open an Online Shop'], ['nearby-jobs', 'Find Nearby Work'],
+];
+
 const categories = ['All', 'Chat', 'Calls', 'Create', 'AI', 'Local'];
 
 export default function FeatureTour() {
@@ -47,7 +60,7 @@ export default function FeatureTour() {
         <main className="feature-tour">
             <header className="tour-nav tour-shell">
                 <a className="tour-brand" href="/login"><img src="/ducor-lion-mark.svg" alt="" width="34" height="34" />Ducor</a>
-                <nav aria-label="Tour navigation"><a href="#catalog">Features</a><a href="/login?mode=login">Log in</a></nav>
+                <nav aria-label="Tour navigation"><a href="#posters">Posters</a><a href="#catalog">Features</a><a href="/login?mode=login">Log in</a></nav>
             </header>
             <section className="tour-hero tour-shell">
                 <div className="tour-intro">
@@ -55,7 +68,7 @@ export default function FeatureTour() {
                     <h1>Get to know <em>Ducor.</em></h1>
                     <p>Explore private chats, calls, creator tools, AI and local shopping. Find what each feature does and where to start.</p>
                     <div className="tour-actions">
-                        <a className="tour-primary" href="#catalog">Explore features <ArrowDownIcon aria-hidden="true" /></a>
+                        <a className="tour-primary" href="#posters">View feature posters <ArrowDownIcon aria-hidden="true" /></a>
                         <a className="tour-secondary" href="/signup">Create account <ArrowRightIcon aria-hidden="true" /></a>
                     </div>
                 </div>
@@ -71,6 +84,18 @@ export default function FeatureTour() {
                         {scenes.map(([label], index) => <button key={label} type="button" aria-pressed={index === scene} onClick={() => setScene(index)}>{label}</button>)}
                         <button type="button" aria-label="Next preview" onClick={() => setScene((scene + 1) % scenes.length)}><ArrowRightIcon aria-hidden="true" /></button>
                     </div>
+                </div>
+            </section>
+            <section className="tour-posters tour-shell" id="posters" aria-labelledby="tour-posters-title">
+                <h2 id="tour-posters-title">Feature posters</h2>
+                <div className="tour-poster-grid">
+                    {posters.map(([slug, title]) => (
+                        <a key={slug} className="tour-poster" href={`/marketing/tour/${slug}.webp`}
+                            aria-label={`Open poster: ${title}`}>
+                            <img src={`/marketing/tour/${slug}.webp`} alt="" width="760" height="1362" loading="lazy" decoding="async" />
+                            <span>{title} <ArrowRightIcon aria-hidden="true" /></span>
+                        </a>
+                    ))}
                 </div>
             </section>
             <section className="tour-library tour-shell" id="catalog" aria-labelledby="tour-catalog-title">

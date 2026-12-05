@@ -632,21 +632,35 @@ def verify_registration_otp():
         db.session.rollback()
         return jsonify({"error": str(e)}), 500
 
+def login_identifier(data):
+    # Keep the email field supported for existing clients.
+    return str(data.get('identifier') or data.get('email') or '').strip().lower()
+
+
+def find_login_user(identifier):
+    if '@' in identifier[1:]:
+        return User.query.filter_by(email=identifier).first()
+    handle = identifier.removeprefix('@')
+    if re.fullmatch(r'[a-z0-9_]{3,30}', handle):
+        return User.query.filter_by(platform_id=handle).first()
+    return None
+
+
 @auth_bp.route('/api/login', methods=['POST'])
 def login():
     try:
         data = get_json_data()
-        email = str(data.get('email') or '').strip().lower()
+        identifier = login_identifier(data)
         password = data.get('password') or ''
 
-        if not email or not password:
-            return jsonify({"error": "Email and password are required"}), 400
+        if not identifier or not isinstance(password, str) or not password:
+            return jsonify({"error": "Email or unique ID and password are required"}), 400
 
-        user = User.query.filter_by(email=email).first()
+        user = find_login_user(identifier)
         if not user:
             return jsonify({"error": "Invalid credentials"}), 401
         if user.password_login_locked:
-            send_email_otp(email, create_user=True)
+            send_email_otp(user.email, create_user=True)
             return jsonify({
                 "error": "Password login is locked. OTP sent to email.",
                 "otpRequired": True,
@@ -654,7 +668,7 @@ def login():
             }), 423
         if not user.password_hash:
             try:
-                send_email_otp(email, create_user=True)
+                send_email_otp(user.email, create_user=True)
             except Exception as exc:
                 report_safe_exception('passwordless_login_otp_failed', exc)
                 return jsonify({'error': 'Could not send a sign-in code right now. Try Google Sign-In or retry shortly.'}), 503
@@ -664,7 +678,7 @@ def login():
             }), 200
         if check_password_hash(user.password_hash, password):
             if not user.email_verified:
-                send_email_otp(email, create_user=True)
+                send_email_otp(user.email, create_user=True)
                 return jsonify({
                     "error": "Email verification required. OTP sent to email.",
                     "otpRequired": True
@@ -676,7 +690,7 @@ def login():
         if user.failed_login_attempts >= MAX_PASSWORD_ATTEMPTS:
             user.password_login_locked = True
             db.session.commit()
-            send_email_otp(email, create_user=True)
+            send_email_otp(user.email, create_user=True)
             return jsonify({
                 "error": "Too many wrong password attempts. OTP sent to email.",
                 "otpRequired": True,
@@ -715,15 +729,15 @@ def request_login_otp():
 def verify_login_otp():
     try:
         data = get_json_data()
-        email = str(data.get('email') or '').strip().lower()
+        identifier = login_identifier(data)
         otp = str(data.get('otp') or '').strip()
-        if not email or not otp:
-            return jsonify({"error": "Email and OTP are required"}), 400
-        user = User.query.filter_by(email=email).first()
+        if not identifier or not otp:
+            return jsonify({"error": "Email or unique ID and OTP are required"}), 400
+        user = find_login_user(identifier)
         if not user:
-            return jsonify({"error": "No account found for this email"}), 404
+            return jsonify({"error": "No matching account found"}), 404
 
-        verify_email_otp(email, otp)
+        verify_email_otp(user.email, otp)
         user.email_verified = True
         return complete_login(user)
     except Exception as e:

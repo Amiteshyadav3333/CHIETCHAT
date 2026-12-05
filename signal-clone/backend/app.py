@@ -153,7 +153,7 @@ _token_scoped_rate_paths = {
 }
 
 def canonical_sensitive_path():
-    if request.method == 'POST' and re.fullmatch(r'/api/call-links/[a-f0-9]{32}/(?:join|host)', request.path):
+    if request.method == 'POST' and re.fullmatch(r'/api/call-links/[a-f0-9]{32}/(?:join|host|preview)', request.path):
         return '/api/call-links/join'
     if request.method == 'POST' and request.path.startswith('/api/business/local/'):
         return '/api/business/local/write'
@@ -200,7 +200,8 @@ def protect_sensitive_routes():
     # this automatic OPTIONS response succeeds.
     if request.method == 'OPTIONS':
         return None
-    if request.method not in ('GET', 'HEAD', 'OPTIONS') and request.path not in _csrf_exempt_auth_paths:
+    read_only_call_preview = request.method == 'POST' and re.fullmatch(r'/api/call-links/[a-f0-9]{32}/preview', request.path)
+    if request.method not in ('GET', 'HEAD', 'OPTIONS') and request.path not in _csrf_exempt_auth_paths and not read_only_call_preview:
         cookie_name = app.config.get('AUTH_COOKIE_NAME', 'cheetchat_session')
         cookie_token = request.cookies.get(cookie_name)
         bearer = request.headers.get('Authorization', '')

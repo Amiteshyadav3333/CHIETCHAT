@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import axios from 'axios';
 
 export default function CallLinkCreator({ token, onSend }) {
+    const linkField = useRef(null);
     const [kind, setKind] = useState('video');
     const [link, setLink] = useState(null);
     const [busy, setBusy] = useState(false);
@@ -39,15 +40,22 @@ export default function CallLinkCreator({ token, onSend }) {
         }
     }
 
+    async function copy() {
+        try {
+            await navigator.clipboard.writeText(link.guest);
+            setNotice('Link copied.');
+        } catch {
+            linkField.current?.focus();
+            linkField.current?.select();
+            setNotice('Link selected. Copy it with your device’s copy command.');
+        }
+    }
+
     async function share() {
         try {
-            if (navigator.share) await navigator.share({ title: 'Join my call', url: link.guest });
-            else {
-                await navigator.clipboard.writeText(link.guest);
-                setNotice('Link copied.');
-            }
+            await navigator.share({ title: 'Join my call', url: link.guest });
         } catch (error) {
-            if (error.name !== 'AbortError') setNotice('Select and copy the link below.');
+            if (error.name !== 'AbortError') setNotice('Use Copy link to share it manually.');
         }
     }
 
@@ -63,11 +71,12 @@ export default function CallLinkCreator({ token, onSend }) {
             </button>
         </form>
         {link && <>
-            <input readOnly value={link.guest} aria-label="Guest call link" onFocus={event => event.target.select()}
+            <input ref={linkField} readOnly value={link.guest} aria-label="Guest call link" onFocus={event => event.target.select()}
                 className="w-full rounded-lg border border-white/15 bg-black/30 px-3 py-2 text-sm" />
             <p className="text-xs text-gray-300">Guests can request to join without an account. Link expires at {new Date(link.expires * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.</p>
             <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={share} className="rounded-lg bg-white/10 px-3 py-2 text-sm">{navigator.share ? 'Share link' : 'Copy link'}</button>
+                <button type="button" onClick={copy} className="rounded-lg bg-white/10 px-3 py-2 text-sm">Copy link</button>
+                {navigator.share && <button type="button" onClick={share} className="rounded-lg bg-white/10 px-3 py-2 text-sm">Share link</button>}
                 {onSend && <button type="button" disabled={busy} onClick={sendToChat} className="rounded-lg bg-white/10 px-3 py-2 text-sm disabled:opacity-50">Send to chat</button>}
                 <a href={link.host} className="rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold">Open as host</a>
             </div>

@@ -56,11 +56,13 @@ def lock_room(room):
 def guest_ice(seat):
     stun = os.getenv('STUN_URLS', 'stun:stun.l.google.com:19302,stun:stun.cloudflare.com:3478')
     servers = [{'urls': [item.strip() for item in stun.split(',') if item.strip()]}]
-    turn_urls, secret = os.getenv('TURN_URLS', ''), os.getenv('TURN_SECRET', '')
+    turn_urls = [url.strip() for url in os.getenv('TURN_URLS', '').split(',')
+                 if url.strip().lower().startswith(('turn:', 'turns:'))]
+    secret = os.getenv('TURN_SECRET', '').strip()
     if turn_urls and secret:
         username = f'{now() + ROOM_TTL}:guest-{seat}'
         credential = base64.b64encode(hmac.digest(secret.encode(), username.encode(), 'sha1')).decode()
-        servers.append({'urls': [item.strip() for item in turn_urls.split(',') if item.strip()],
+        servers.append({'urls': turn_urls,
                         'username': username, 'credential': credential})
     return servers
 
@@ -111,6 +113,18 @@ def enroll(room, name, host):
     db.session.add(seat)
     db.session.commit()
     return jsonify(id=seat.id, secret=secret, kind=room.kind, host=host)
+
+
+@call_links_bp.post('/<room_id>/preview')
+def preview(room_id):
+    room = room_by_id(room_id)
+    credential = body().get('invite')
+    owner = bool(room and room.owner_id == get_current_user_id())
+    if not room or not (owner if credential == 'host' else matches(room.invite_hash, credential)):
+        return error('This call link is invalid or requires the host account.', 404)
+    if room.ended or room.expires <= now():
+        return error('This call has ended or expired.', 410)
+    return jsonify(kind=room.kind, host=owner)
 
 
 @call_links_bp.post('/<room_id>/host')

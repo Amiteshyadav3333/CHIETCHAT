@@ -398,7 +398,8 @@ const Login = () => {
                     <h1>Discover. Share. Belong.<br/><strong>Your community starts here.</strong></h1>
                     <p>Discover news, ideas and useful resources. Share your perspective, publish stories and connect with communities across India.</p>
                     <div className="auth-welcome-actions">
-                        <a href="/signup" className="auth-welcome-primary">Create free account</a>
+                        <a href="/tour" className="auth-welcome-primary">Explore 3D feature tour</a>
+                        <a href="/signup" className="auth-welcome-secondary">Create free account</a>
                         <a href="/login?mode=login" className="auth-welcome-secondary">Log in</a>
                     </div>
                     <a href="https://github.com/Amiteshyadav3333/CHIETCHAT-ANDROID/releases/tag/v1.0.0" target="_blank" rel="noopener noreferrer" className="android-download-link">

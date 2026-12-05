@@ -4,6 +4,7 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation } from './utils/cli
 import { AuthProvider, AuthContext } from './context/AuthContext';
 import { SocketProvider } from './context/SocketContext';
 import { RecoveryCodePromptProvider } from './context/RecoveryCodePromptContext';
+const FeatureTour = React.lazy(() => import('./pages/FeatureTour'));
 const GuestCallPage = React.lazy(() => import('./features/calls/GuestCallPage'));
 const Login = React.lazy(() => import('./pages/Login'));
 const ResetPassword = React.lazy(() => import('./pages/ResetPassword'));
@@ -109,10 +110,12 @@ const SplashScreen = () => {
 };
 
 const isCallLink = /^\/call-link(?:\/|$)/.test(window.location.pathname);
-ReactDOM.createRoot(document.getElementById('root')).render(isCallLink ? (
+const isFeatureTour = /^\/tour\/?$/.test(window.location.pathname);
+ReactDOM.createRoot(document.getElementById('root')).render(isCallLink || isFeatureTour ? (
     <BrowserRouter>
         <React.Suspense fallback={<SplashScreen />}>
             <Routes>
+                <Route path="/tour" element={<FeatureTour />} />
                 <Route path="/call-link/:roomId" element={<GuestCallPage />} />
                 <Route path="*" element={<GuestCallPage />} />
             </Routes>

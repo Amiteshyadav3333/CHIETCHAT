@@ -478,7 +478,7 @@ class SecurityTests(unittest.TestCase):
         self.assertEqual(returning.json['user']['id'], google_user_id)
 
     @patch('routes.auth_bp.get_supabase_user')
-    def test_google_signup_does_not_auto_link_existing_password_email(self, get_supabase_user):
+    def test_verified_google_signup_links_existing_password_account(self, get_supabase_user):
         get_supabase_user.return_value = {
             'id': 'different-google-subject',
             'email': 'audit@example.com',
@@ -487,8 +487,16 @@ class SecurityTests(unittest.TestCase):
             'identities': [{'provider': 'google'}],
         }
         response = self.client.post('/api/auth/google/exchange', json={'accessToken': 'supabase-token'})
-        self.assertEqual(response.status_code, 409)
-        self.assertEqual(response.json['code'], 'EXISTING_EMAIL_ACCOUNT')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json['user']['id'], self.user_id)
+        with app.app_context():
+            user = db.session.get(User, self.user_id)
+            self.assertEqual(user.supabase_user_id, 'different-google-subject')
+            self.assertEqual(user.auth_provider, 'hybrid')
+        get_supabase_user.return_value['id'] = 'another-google-subject'
+        conflict = self.client.post('/api/auth/google/exchange', json={'accessToken': 'supabase-token'})
+        self.assertEqual(conflict.status_code, 409)
+        self.assertEqual(conflict.json['code'], 'EMAIL_IDENTITY_CONFLICT')
 
     @patch('routes.auth_bp.get_supabase_user')
     def test_google_signup_can_skip_phone_and_link_it_later(self, get_supabase_user):
@@ -745,6 +753,14 @@ class SecurityTests(unittest.TestCase):
             ('GET', '/api/reels/<int:reel_id>/comments'),
             ('GET', '/api/user/check-platform-id/<string:handle>'),
             ('POST', '/api/affiliate/<string:code>/click'),
+            ('POST', '/api/business/guest-orders'),
+            ('POST', '/api/marketplace/guest-orders/<int:marketplace_order_id>/checkout'),
+            ('POST', '/api/payments/orders/<int:payment_id>/verify'),
+            ('POST', '/api/call-links/<room_id>/preview'),
+            ('POST', '/api/call-links/<room_id>/host'),
+            ('POST', '/api/call-links/<room_id>/join'),
+            ('GET', '/api/call-links/<room_id>/state'),
+            ('POST', '/api/call-links/<room_id>/action'),
             ('GET', '/api/business/shops'),
             ('GET', '/api/business/storefront/<int:business_user_id>'),
         }
@@ -1630,7 +1646,10 @@ class SecurityTests(unittest.TestCase):
 
     @patch('routes.payments_bp.create_provider_order')
     def test_payment_amount_requires_exact_paise_without_float_rounding(self, create_order):
-        with patch.dict(os.environ, {'RAZORPAY_WEBHOOK_SECRET': 'webhook-secret'}):
+        with patch.dict(os.environ, {
+            'RAZORPAY_KEY_ID': 'rzp_test_key', 'RAZORPAY_KEY_SECRET': 'test-secret',
+            'RAZORPAY_WEBHOOK_SECRET': 'webhook-secret',
+        }):
             response = self.client.post('/api/payments/orders', json={
                 'chatId': self.chat_id, 'payeeId': self.payee_id, 'amount': '10.001',
                 'clientRequestId': 'request-exact-amount-001',
@@ -2187,7 +2206,7 @@ class SecurityTests(unittest.TestCase):
         all_posts = list(feed.json)
         next_cursor = feed.headers.get('X-Next-Cursor')
         page_count = 1
-        while next_cursor:
+        while next_cursor and len(all_posts) < 620:
             next_page = self.client.get(
                 '/api/social/posts?limit=100&cursor=' + next_cursor,
                 headers=self.auth_headers(),
@@ -2197,8 +2216,16 @@ class SecurityTests(unittest.TestCase):
             next_cursor = next_page.headers.get('X-Next-Cursor')
             page_count += 1
             self.assertLessEqual(page_count, 10)
+        self.assertEqual(len(all_posts), 620)
         self.assertEqual(len({post['id'] for post in all_posts}), 620)
-        tampered_cursor = feed.headers['X-Next-Cursor'][:-1] + ('a' if feed.headers['X-Next-Cursor'][-1] != 'a' else 'b')
+        self.assertTrue(next_cursor)
+        restarted_feed = self.client.get(
+            '/api/social/posts?limit=100&cursor=' + next_cursor, headers=self.auth_headers(),
+        )
+        self.assertEqual(restarted_feed.status_code, 200)
+        self.assertEqual({post['id'] for post in restarted_feed.json}, {post['id'] for post in feed.json})
+        cursor_body, signature = feed.headers['X-Next-Cursor'].rsplit('.', 1)
+        tampered_cursor = cursor_body + '.' + ('a' if signature[0] != 'a' else 'b') + signature[1:]
         rejected_cursor = self.client.get(
             '/api/social/posts?cursor=' + tampered_cursor, headers=self.auth_headers(),
         )
@@ -2496,6 +2523,7 @@ class SecurityTests(unittest.TestCase):
         with app.app_context():
             user = db.session.get(User, self.user_id)
             user.is_premium = True
+            user.premium_plan_code = 'medium_monthly'
             user.premium_expires_at = utc_now() + timedelta(days=90)
             db.session.commit()
         for index in range(3, 10):

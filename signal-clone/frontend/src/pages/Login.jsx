@@ -1,10 +1,10 @@
-import React, { useState, useContext } from 'react';
+import React, { useState, useContext, useRef } from 'react';
 import axios from 'axios';
 import { AuthContext } from '../context/AuthContext';
 import { useRecoveryCodePrompt } from '../context/RecoveryCodePromptContext';
 import { useNavigate } from '../utils/clientRouter';
 import { generateKeys, generateRecoveryCode, privateKeyMatchesPublicKey, protectPrivateKeyWithPassword, restorePrivateKeyWithPassword } from '../utils/encryption';
-import { EnvelopeIcon, KeyIcon, LockClosedIcon, UserPlusIcon } from '@heroicons/react/24/outline';
+import { Bars3Icon, XMarkIcon, EnvelopeIcon, KeyIcon, LockClosedIcon, UserPlusIcon } from '@heroicons/react/24/outline';
 import { getDeviceFingerprint } from '../utils/deviceIdentity';
 import { loadDevicePrivateKey, saveDevicePrivateKey } from '../utils/secureKeyStore';
 import { createFreshDeviceEncryptionIdentity } from '../utils/deviceEncryptionSetup';
@@ -12,16 +12,27 @@ import { getSupabaseClient } from '../utils/supabaseClient';
 import { getGoogleLoginErrorMessage, isExistingPasswordAccountError } from '../utils/googleLoginErrors';
 import MarketingLanding from '../components/MarketingLanding';
 
+const siteLinks = [
+    ['Features', '#features'],
+    ['Security', '#security'],
+    ['Founder', '/founder'],
+    ['Projects', '#projects'],
+    ['Pricing', '#pricing'],
+    ['Legal', '#legal'],
+];
+
 const Login = () => {
     const isSignupRoute = window.location.pathname === '/signup';
     const requestedMode = new URLSearchParams(window.location.search).get('mode');
     const authOnly = isSignupRoute || requestedMode === 'login';
+    const [menuOpen, setMenuOpen] = useState(false);
+    const menuButton = useRef(null);
     const [authOpen, setAuthOpen] = useState(authOnly);
     const [siteLanguage, setSiteLanguage] = useState(() => localStorage.getItem('cheetchat-marketing-language') || (navigator.language?.toLowerCase().startsWith('hi') ? 'hi' : 'en'));
     const [mode, setMode] = useState(isSignupRoute ? 'register' : 'login');
     const [authStep, setAuthStep] = useState('password');
     const [username, setUsername] = useState('');
-    const [email, setEmail] = useState('');
+    const [accountInput, setAccountInput] = useState('');
     const [password, setPassword] = useState('');
     const [phone, setPhone] = useState('');
     const [referralCode, setReferralCode] = useState('');
@@ -110,7 +121,7 @@ const Login = () => {
                     setMode('login');
                     setAuthOpen(true);
                     if (isExistingPasswordAccountError(error)) {
-                        if (googleEmail) setEmail(googleEmail);
+                        if (googleEmail) setAccountInput(googleEmail);
                         setAuthStep('password');
                         setPassword('');
                     }
@@ -129,12 +140,15 @@ const Login = () => {
     const isReset = mode === 'reset';
     const isOtpStep = authStep === 'otp';
 
-    const cleanEmail = email.trim().toLowerCase();
+    const cleanEmail = accountInput.trim().toLowerCase();
+    const isHandleLogin = isLogin && !cleanEmail.slice(1).includes('@');
+    const loginIdentity = isHandleLogin ? { identifier: accountInput.trim() } : { email: cleanEmail };
     const deviceFingerprint = getDeviceFingerprint();
 
     const resetFlow = (nextMode) => {
         setAuthOpen(true);
         setMode(nextMode);
+        if (nextMode === 'reset' && isHandleLogin) setAccountInput('');
         setAuthStep('password');
         setPassword('');
         setOtp('');
@@ -241,8 +255,8 @@ const Login = () => {
     };
 
     const handleOtpRequest = async () => {
-        if (!cleanEmail) {
-            alert('Email address is required');
+        if (isHandleLogin) {
+            setMessage('Enter your email address to request a sign-in code.');
             return;
         }
         setSubmitting(true);
@@ -282,13 +296,13 @@ const Login = () => {
             }
 
             if (isLogin && isOtpStep) {
-                const res = await axios.post('/api/login/verify-otp', { email: cleanEmail, otp, deviceFingerprint });
+                const res = await axios.post('/api/login/verify-otp', { ...loginIdentity, otp, deviceFingerprint });
                 await finishLogin(res.data.user, res.data.token, null, false, '', res.data.csrfToken, res.data.recoveryKeyBackup);
                 return;
             }
 
             if (isLogin) {
-                const res = await axios.post('/api/login', { email: cleanEmail, password, deviceFingerprint });
+                const res = await axios.post('/api/login', { ...loginIdentity, password, deviceFingerprint });
                 if (res.data.twoFactorRequired) {
                     setTwoFactorUserId(res.data.userId);
                     setIs2FaStep(true);
@@ -360,28 +374,45 @@ const Login = () => {
 
     const title = isLogin ? 'Welcome back' : isRegister ? 'Create your account' : 'Reset password';
     const helperText = isOtpStep
-        ? `Enter the OTP sent to ${cleanEmail || 'your email'}`
+        ? `Enter the OTP sent to ${isHandleLogin ? 'your registered email' : cleanEmail || 'your email'}`
         : isLogin
-            ? 'Use your password or get a one-time sign-in code at this email. Google users can use the same email address.'
+            ? 'Sign in with your email or profile @ID and password. You can also request a sign-in code by email.'
             : isRegister
                 ? 'Verify your email with OTP before your account is activated.'
                 : 'Enter your email and we will send a secure password reset link.';
     const submitLabel = isOtpStep ? 'Verify OTP' : isLogin ? 'Log in' : isRegister ? 'Create account' : 'Send reset link';
 
     return (
-        <div className="h-[100dvh] overflow-y-auto overscroll-contain bg-[#08090b] text-signal-text scroll-smooth">
-            <header className="auth-header">
-                <a href="#auth-top" className="auth-header-brand"><img src="/ducor-lion-mark.svg" alt="Ducor logo"/><span>Ducor</span></a>
-                <nav className="auth-header-nav"><a href="#features">Features</a><a href="#security">Security</a><a href="/founder">Founder</a><a href="#projects">Projects</a><a href="#pricing">Pricing</a><a href="#legal">Legal</a></nav>
+        <div className="public-site h-[100dvh] overflow-y-auto overscroll-contain bg-[#08090b] text-signal-text">
+            <header className={`auth-header${authOnly ? ' auth-header-account' : ''}`} onKeyDown={(event) => {
+                if (event.key === 'Escape' && menuOpen) {
+                    setMenuOpen(false);
+                    menuButton.current?.focus();
+                }
+            }}>
+                <a href={authOnly ? '/' : '#auth-top'} className="auth-header-brand" aria-label="Ducor home"><img src="/ducor-lion-mark.svg" alt=""/><span>Ducor</span></a>
                 <div className="auth-header-actions">
-                    <div className="auth-language" aria-label="Website language"><button type="button" className={siteLanguage === 'en' ? 'active' : ''} onClick={() => changeSiteLanguage('en')}>EN</button><button type="button" className={siteLanguage === 'hi' ? 'active' : ''} onClick={() => changeSiteLanguage('hi')}>हिं</button></div>
+                    <div className="auth-language" role="group" aria-label="Website language"><button type="button" aria-pressed={siteLanguage === 'en'} className={siteLanguage === 'en' ? 'active' : ''} onClick={() => changeSiteLanguage('en')}>EN</button><button type="button" aria-pressed={siteLanguage === 'hi'} className={siteLanguage === 'hi' ? 'active' : ''} onClick={() => changeSiteLanguage('hi')}>हिं</button></div>
                     <a href="/login?mode=login" className={`auth-header-login ${authOnly && (isLogin || isReset) ? 'active' : ''}`}>Log in</a>
                     <a href="/signup" className={`auth-header-signup ${authOnly && isRegister ? 'active' : ''}`}>Sign up</a>
                     <button type="button" onClick={startGoogleLogin} disabled={googleLoading} className="auth-header-google" aria-label="Continue with Google">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3Z"/><path fill="#34A853" d="M12 22c2.7 0 5-.9 6.6-2.5l-3.2-2.5c-.9.6-2 1-3.4 1a5.8 5.8 0 0 1-5.4-4H3.3v2.6A10 10 0 0 0 12 22Z"/><path fill="#FBBC05" d="M6.6 14a6 6 0 0 1 0-3.9V7.5H3.3a10 10 0 0 0 0 9.1L6.6 14Z"/><path fill="#EA4335" d="M12 6a5.4 5.4 0 0 1 3.8 1.5l2.9-2.8A9.6 9.6 0 0 0 12 2a10 10 0 0 0-8.7 5.5l3.3 2.6A5.8 5.8 0 0 1 12 6Z"/></svg>
                         <span>{googleLoading ? 'Connecting…' : 'Continue with Google'}</span>
                     </button>
+                    {!authOnly && (
+                        <button ref={menuButton} type="button" className="auth-menu-toggle" aria-label={menuOpen ? 'Close menu' : 'Open menu'} aria-expanded={menuOpen} aria-controls="public-site-navigation" onClick={() => setMenuOpen(open => !open)}>
+                            {menuOpen ? <XMarkIcon aria-hidden="true"/> : <Bars3Icon aria-hidden="true"/>}
+                        </button>
+                    )}
                 </div>
+                {!authOnly && (
+                    <nav id="public-site-navigation" aria-label="Website" className={`auth-header-nav${menuOpen ? ' is-open' : ''}`}>
+                        {siteLinks.map(([label, href]) => <a key={href} href={href} onClick={() => {
+                            setMenuOpen(false);
+                            if (menuOpen && href.startsWith('#')) document.getElementById(href.slice(1))?.focus({ preventScroll: true });
+                        }}>{label}</a>)}
+                    </nav>
+                )}
             </header>
             <section id="auth-top" className="auth-stage">
             {!authOpen && <div className="auth-welcome">
@@ -479,7 +510,7 @@ const Login = () => {
                         </div>
                     )}
 
-                    {!isReset && !isOtpStep && !is2FaStep && <><button type="button" onClick={startGoogleLogin} disabled={googleLoading} className="mb-4 flex w-full items-center justify-center gap-3 rounded-lg border border-white/15 bg-white px-4 py-3 font-bold text-gray-900 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-60"><svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true"><path fill="#4285F4" d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3Z"/><path fill="#34A853" d="M12 22c2.7 0 5-.9 6.6-2.5l-3.2-2.5c-.9.6-2 1-3.4 1a5.8 5.8 0 0 1-5.4-4H3.3v2.6A10 10 0 0 0 12 22Z"/><path fill="#FBBC05" d="M6.6 14a6 6 0 0 1 0-3.9V7.5H3.3a10 10 0 0 0 0 9.1L6.6 14Z"/><path fill="#EA4335" d="M12 6a5.4 5.4 0 0 1 3.8 1.5l2.9-2.8A9.6 9.6 0 0 0 12 2a10 10 0 0 0-8.7 5.5l3.3 2.6A5.8 5.8 0 0 1 12 6Z"/></svg>{googleLoading ? 'Connecting…' : 'Continue with Google'}</button><div className="mb-4 flex items-center gap-3"><span className="h-px flex-1 bg-white/10"/><span className="text-[11px] font-bold uppercase tracking-wider text-gray-600">or use email</span><span className="h-px flex-1 bg-white/10"/></div></>}
+                    {!isReset && !isOtpStep && !is2FaStep && <><button type="button" onClick={startGoogleLogin} disabled={googleLoading} className="mb-4 flex w-full items-center justify-center gap-3 rounded-lg border border-white/15 bg-white px-4 py-3 font-bold text-gray-900 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-60"><svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true"><path fill="#4285F4" d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3Z"/><path fill="#34A853" d="M12 22c2.7 0 5-.9 6.6-2.5l-3.2-2.5c-.9.6-2 1-3.4 1a5.8 5.8 0 0 1-5.4-4H3.3v2.6A10 10 0 0 0 12 22Z"/><path fill="#FBBC05" d="M6.6 14a6 6 0 0 1 0-3.9V7.5H3.3a10 10 0 0 0 0 9.1L6.6 14Z"/><path fill="#EA4335" d="M12 6a5.4 5.4 0 0 1 3.8 1.5l2.9-2.8A9.6 9.6 0 0 0 12 2a10 10 0 0 0-8.7 5.5l3.3 2.6A5.8 5.8 0 0 1 12 6Z"/></svg>{googleLoading ? 'Connecting…' : 'Continue with Google'}</button><div className="mb-4 flex items-center gap-3"><span className="h-px flex-1 bg-white/10"/><span className="text-[11px] font-bold uppercase tracking-wider text-gray-600">{isLogin ? 'or use your account details' : 'or use email'}</span><span className="h-px flex-1 bg-white/10"/></div></>}
 
                     <form onSubmit={handleSubmit} className="space-y-4">
                         {isRegister && !isOtpStep && (
@@ -496,12 +527,16 @@ const Login = () => {
                         <div className="relative">
                             <EnvelopeIcon className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-500" />
                             <input
-                                type="email"
-                                placeholder="Email address"
-                                value={email}
-                                onChange={(e) => setEmail(e.target.value)}
+                                type={isLogin ? 'text' : 'email'}
+                                placeholder={isLogin ? 'Email or unique ID (@handle)' : 'Email address'}
+                                aria-label={isLogin ? 'Email or unique ID' : 'Email address'}
+                                autoComplete={isLogin ? 'username' : 'email'}
+                                autoCapitalize="none"
+                                spellCheck={false}
+                                value={accountInput}
+                                onChange={(e) => setAccountInput(e.target.value)}
                                 className="w-full rounded-lg border border-white/10 bg-signal-input py-3 pl-11 pr-4 text-white outline-none transition focus:border-signal-accent focus:ring-2 focus:ring-signal-accent/30 disabled:cursor-not-allowed disabled:opacity-60"
-                                disabled={isOtpStep}
+                                disabled={isOtpStep || is2FaStep}
                                 required
                             />
                         </div>
@@ -534,6 +569,7 @@ const Login = () => {
                                 <input
                                     type="password"
                                     placeholder="Password"
+                                    autoComplete={isRegister ? 'new-password' : 'current-password'}
                                     value={password}
                                     onChange={(e) => setPassword(e.target.value)}
                                     className="w-full rounded-lg border border-white/10 bg-signal-input px-4 py-3 text-white outline-none transition focus:border-signal-accent focus:ring-2 focus:ring-signal-accent/30 disabled:cursor-not-allowed disabled:opacity-50"

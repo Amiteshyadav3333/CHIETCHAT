@@ -403,6 +403,56 @@ class SecurityTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn('csrfToken', response.get_json())
 
+    def test_password_login_accepts_profile_id_and_email_for_the_same_account(self):
+        with app.app_context():
+            db.session.get(User, self.user_id).platform_id = 'audit_handle'
+            db.session.commit()
+
+        for payload in (
+            {'identifier': '  @Audit_Handle  '},
+            {'identifier': 'audit_handle'},
+            {'email': ' AUDIT@example.com '},
+        ):
+            with self.subTest(payload=payload):
+                response = app.test_client().post('/api/login', json={
+                    **payload, 'password': 'old-password',
+                })
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json['user']['id'], self.user_id)
+
+        response = self.client.post('/api/login', json={
+            'identifier': 'audit_handle', 'password': 'incorrect',
+        })
+        self.assertEqual(response.status_code, 401)
+        response_from_email = self.client.post('/api/login', json={
+            'email': 'audit@example.com', 'password': 'incorrect',
+        })
+        self.assertEqual(response_from_email.status_code, 401)
+        self.assertEqual(response_from_email.json['attemptsRemaining'], response.json['attemptsRemaining'] - 1)
+
+    @patch('routes.auth_bp.verify_email_otp')
+    @patch('routes.auth_bp.send_email_otp')
+    def test_profile_id_login_uses_registered_email_for_otp(self, send_otp, verify_otp):
+        with app.app_context():
+            user = db.session.get(User, self.user_id)
+            user.platform_id = 'audit_handle'
+            user.email_verified = False
+            db.session.commit()
+
+        response = self.client.post('/api/login', json={
+            'identifier': '@audit_handle', 'password': 'old-password',
+        })
+        self.assertEqual(response.status_code, 403)
+        self.assertTrue(response.json['otpRequired'])
+        send_otp.assert_called_once_with('audit@example.com', create_user=True)
+
+        response = self.client.post('/api/login/verify-otp', json={
+            'identifier': '@audit_handle', 'otp': '123456',
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json['user']['id'], self.user_id)
+        verify_otp.assert_called_once_with('audit@example.com', '123456')
+
     @patch('routes.auth_bp.get_supabase_user')
     def test_google_signup_creates_linked_account_and_returning_login(self, get_supabase_user):
         get_supabase_user.return_value = {

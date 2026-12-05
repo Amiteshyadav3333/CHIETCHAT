@@ -230,7 +230,7 @@ export const Home = () => {
     const [snapNotice, setSnapNotice] = useState(null);
     const [liveNoteEnabled, setLiveNoteEnabled] = useState(false);
     const [liveNotePreviews, setLiveNotePreviews] = useState({});
-    const [incomingBells, setIncomingBells] = useState([]);
+    const [incomingBell, setIncomingBell] = useState(null);
     const liveNoteTimerRef = useRef(null);
     const liveNoteSequenceRef = useRef(0);
     const liveNoteExpiryRef = useRef({});
@@ -856,7 +856,7 @@ export const Home = () => {
         });
         socket.on('chat_bell_ringing', bell => {
             if (!bell?.bellId) return;
-            setIncomingBells(current => current.some(item => item.bellId === bell.bellId) ? current : [...current, bell]);
+            setIncomingBell(current => current?.bellId === bell.bellId ? current : bell);
         });
 
         socket.on('receive_message', async (newMsg) => {
@@ -2646,7 +2646,7 @@ export const Home = () => {
                 }}
                 user={user}
             />
-            {incomingBells.map(bell => <IncomingChatBell key={bell.bellId} bell={bell} onSilence={bellId => setIncomingBells(current => current.filter(item => item.bellId !== bellId))} />)}
+            {incomingBell && <IncomingChatBell key={incomingBell.bellId} bell={incomingBell} />}
             <ChatPrivacyLockOverlay request={privacyUnlockRequest} pin={privacyPin} error={privacyPinError} onPinChange={setPrivacyPin} onSubmit={submitPrivacyUnlock} onCancel={cancelPrivacyUnlock} />
         </div>
     );

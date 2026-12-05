@@ -1,10 +1,20 @@
 import React, { useEffect } from 'react';
 
-const IncomingChatBell = ({ bell, onSilence }) => {
+const IncomingChatBell = ({ bell }) => {
     const voiceRef = React.useRef(null);
+    const message = String(bell.message || '').trim();
+
     useEffect(() => {
+        const voice = voiceRef.current;
+        const speech = window.speechSynthesis;
+        const canSpeak = Boolean(message && speech && window.SpeechSynthesisUtterance);
+        let active = true;
+        let repeatTimer;
+        let utterance;
+        let speechFailed = false;
         let audioContext;
-        let speechTimer;
+        let chimeTimer;
+
         const playChime = () => {
             try {
                 const AudioContextClass = window.AudioContext || window.webkitAudioContext;
@@ -15,45 +25,125 @@ const IncomingChatBell = ({ bell, onSilence }) => {
                 [880, 1175].forEach((frequency, index) => {
                     const oscillator = audioContext.createOscillator();
                     const gain = audioContext.createGain();
+                    const start = now + index * 0.13;
                     oscillator.type = 'sine';
                     oscillator.frequency.value = frequency;
-                    gain.gain.setValueAtTime(0.0001, now + index * 0.13);
-                    gain.gain.exponentialRampToValueAtTime(0.14, now + index * 0.13 + 0.025);
-                    gain.gain.exponentialRampToValueAtTime(0.0001, now + index * 0.13 + 0.34);
-                    oscillator.connect(gain); gain.connect(audioContext.destination);
-                    oscillator.start(now + index * 0.13); oscillator.stop(now + index * 0.13 + 0.36);
+                    gain.gain.setValueAtTime(0.0001, start);
+                    gain.gain.exponentialRampToValueAtTime(0.14, start + 0.025);
+                    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.34);
+                    oscillator.connect(gain);
+                    gain.connect(audioContext.destination);
+                    oscillator.start(start);
+                    oscillator.stop(start + 0.36);
                 });
-            } catch { /* The persistent visual alert still works when autoplay is blocked. */ }
+            } catch { /* The incoming bell remains visible without audio support. */ }
         };
-        playChime();
-        speechTimer = window.setTimeout(() => {
-            const message = String(bell.message || '').trim();
-            if (!message || bell.voiceData || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
-            try {
-                window.speechSynthesis.cancel();
-                const utterance = new window.SpeechSynthesisUtterance(message);
-                utterance.lang = 'hi-IN';
-                utterance.rate = 0.95;
-                window.speechSynthesis.speak(utterance);
-            } catch { /* Text remains visible if speech is unavailable. */ }
-        }, 350);
-        const timer = window.setInterval(playChime, 1800);
-        return () => { window.clearTimeout(speechTimer); window.clearInterval(timer); window.speechSynthesis?.cancel(); audioContext?.close().catch(() => {}); };
-    }, [bell.message, bell.voiceData]);
 
-    useEffect(() => {
-        if (!bell.voiceData || !voiceRef.current) return;
-        voiceRef.current.play().catch(() => {});
-    }, [bell.voiceData]);
+        const startFallbackChime = () => {
+            if (chimeTimer !== undefined) return;
+            playChime();
+            chimeTimer = window.setInterval(playChime, 1800);
+        };
+
+        const clearRetry = () => {
+            window.removeEventListener('pointerdown', retryPlayback);
+            window.removeEventListener('keydown', retryPlayback);
+        };
+
+        function retryPlayback(event) {
+            if (!event.isTrusted) return;
+            clearRetry();
+            startPlayback();
+        }
+
+        const retryOnInteraction = () => {
+            if (!active) return;
+            window.addEventListener('pointerdown', retryPlayback);
+            window.addEventListener('keydown', retryPlayback);
+        };
+
+        const playVoice = () => {
+            voice.currentTime = 0;
+            voice.play().catch(error => {
+                if (!active) return;
+                if (error.name === 'NotAllowedError') retryOnInteraction();
+                else if (canSpeak && !speechFailed) {
+                    voice.loop = false;
+                    speakMessage(false);
+                } else startFallbackChime();
+            });
+        };
+
+        const speakMessage = (followWithVoice) => {
+            if (!active) return;
+            utterance = new window.SpeechSynthesisUtterance(message);
+            utterance.lang = /[\u0900-\u097f]/.test(message) ? 'hi-IN' : 'en-IN';
+            utterance.rate = 0.95;
+            utterance.onend = () => {
+                if (!active) return;
+                // Wait for the message to finish before scheduling the next pass.
+                repeatTimer = window.setTimeout(
+                    () => followWithVoice ? playVoice() : speakMessage(false),
+                    550,
+                );
+            };
+            utterance.onerror = ({ error }) => {
+                if (!active) return;
+                speechFailed = error !== 'not-allowed';
+                if (!speechFailed) retryOnInteraction();
+                if (voice) {
+                    voice.loop = true;
+                    playVoice();
+                } else if (error !== 'not-allowed') startFallbackChime();
+            };
+            speech.speak(utterance);
+        };
+
+        function startPlayback() {
+            if (canSpeak && !speechFailed) {
+                if (voice) {
+                    voice.pause();
+                    voice.loop = false;
+                }
+                speakMessage(Boolean(voice));
+            } else if (voice) {
+                voice.loop = true;
+                playVoice();
+            } else startFallbackChime();
+        }
+
+        const onVoiceEnded = () => speakMessage(true);
+        if (voice && canSpeak) voice.addEventListener('ended', onVoiceEnded);
+        startPlayback();
+
+        return () => {
+            active = false;
+            window.clearTimeout(repeatTimer);
+            window.clearInterval(chimeTimer);
+            clearRetry();
+            voice?.removeEventListener('ended', onVoiceEnded);
+            voice?.pause();
+            if (utterance) {
+                utterance.onend = null;
+                utterance.onerror = null;
+                speech.cancel();
+            }
+            audioContext?.close().catch(() => {});
+        };
+    }, [message, bell.voiceData]);
 
     return (
-        <div className="fixed inset-x-3 top-3 z-[500] mx-auto max-w-sm animate-bounce rounded-2xl border border-amber-300/60 bg-[#21190b] p-4 text-white shadow-[0_0_45px_rgba(251,191,36,.35)]" role="alertdialog" aria-live="assertive" aria-label="Incoming chat bell">
+        <div className="pointer-events-none fixed inset-x-3 top-3 z-[500] mx-auto max-w-sm rounded-2xl border border-amber-300/60 bg-[#21190b] p-4 text-white shadow-[0_0_45px_rgba(251,191,36,.35)]" role="alert" aria-label="Incoming chat bell">
             <div className="flex items-center gap-3">
                 <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-amber-400/20 text-3xl" aria-hidden="true">🔔</span>
-                <div className="min-w-0 flex-1"><p className="font-black">{bell.callerName} is calling your attention</p>{bell.message && <p className="mt-1 text-sm text-amber-100">{bell.message}</p>}{bell.voiceData && <p className="mt-1 text-xs text-amber-100">Sent you a voice message</p>}{!bell.message && !bell.voiceData && <p className="mt-1 text-sm text-amber-100">Your contact rang the bell in chat.</p>}</div>
+                <div className="min-w-0 flex-1">
+                    <p className="font-black">{bell.callerName} is calling your attention</p>
+                    {message && <p className="mt-1 break-words text-sm text-amber-100">{message}</p>}
+                    {bell.voiceData && <p className="mt-1 text-xs text-amber-100">Sent you a voice message</p>}
+                    {!message && !bell.voiceData && <p className="mt-1 text-sm text-amber-100">Your contact rang the bell in chat.</p>}
+                </div>
             </div>
-            {bell.voiceData && <audio ref={voiceRef} src={bell.voiceData} controls className="mt-3 w-full" aria-label={`${bell.callerName}'s voice message`} />}
-            <button type="button" onClick={() => onSilence(bell.bellId)} className="mt-4 w-full rounded-xl bg-amber-300 px-4 py-3 text-sm font-black text-[#231803]">Silence bell</button>
+            {bell.voiceData && <audio ref={voiceRef} src={bell.voiceData} preload="auto" />}
         </div>
     );
 };

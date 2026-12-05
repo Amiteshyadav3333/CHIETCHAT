@@ -4,13 +4,16 @@ Ducor combines private end-to-end encrypted messaging, audio and video calls, so
 
 [Open Ducor](https://chat.indiasearch.site)
 
+## Sign in
+
+Sign in with your email address or unique profile handle and your password. The leading `@` is optional. Both methods share the account's failed-attempt counter and send verification codes to the registered email when required.
+
 ## Latest application changes
 
 The [latest application branch](https://github.com/Amiteshyadav3333/CHIETCHAT/tree/fix/call-link-host-and-copy) contains these updates ahead of the default branch.
 
 | Update | What changed |
 | --- | --- |
-| Profile ID login | Sign in with your unique profile handle and password. The leading `@` is optional. Email and password still work. Both methods share the account's failed-attempt counter and send verification codes to the registered email when required. |
 | Guest call links | Create and copy a shareable audio or video call link from Settings → Call Links, a profile, or chat contact info. Guests open the link in a browser, enter a name, allow microphone and camera access as needed, and wait for the host to admit them. Guests can join without creating an account. |
 | Call experience | Improved host joining, guest audio and video connection recovery, and responsive room layouts for phones and larger screens. |
 | Public website | Improved mobile and tablet navigation, login and signup layouts, and a scrollable app screenshot gallery. Startup changes reduce blocking work during first paint and session restoration. |

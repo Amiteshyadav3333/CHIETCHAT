@@ -8,14 +8,21 @@ import { guestCallRequest } from './useGuestCall';
 
 vi.mock('axios', () => ({ default: { get: vi.fn(), post: vi.fn() } }));
 vi.mock('../../utils/clientRouter', () => ({ useParams: () => ({ roomId: 'a'.repeat(32) }) }));
+const call = vi.hoisted(() => ({ participants: [], waiting: [], streams: {}, status: 'waiting' }));
 vi.mock('./useGuestCall', () => ({
     guestCallRequest: vi.fn(),
-    useGuestCall: () => ({ participants: [], waiting: [], streams: {}, status: 'waiting' }),
+    useGuestCall: () => call,
 }));
 
 afterEach(() => vi.unstubAllGlobals());
 
-it.each([false, true])('opens a shared audio link with the correct role (owner: %s)', async owner => {
+it.each([
+    { owner: false, others: 0, layout: 'solo' },
+    { owner: true, others: 1, layout: 'pair' },
+    { owner: true, others: 5, layout: 'group' },
+])('opens a shared call in the $layout layout (owner: $owner)', async ({ owner, others, layout }) => {
+    call.participants = Array.from({ length: others }, (_, index) => ({ id: `guest-${index}`, name: `Guest ${index}` }));
+    call.waiting = owner ? [{ id: 'waiting-1', name: 'Visitor' }] : [];
     axios.post.mockReset().mockResolvedValueOnce({ data: { host: owner, kind: 'voice' } });
     axios.get.mockReset().mockResolvedValueOnce({ data: { csrfToken: 'fresh-csrf' } });
     guestCallRequest.mockReset();
@@ -51,6 +58,14 @@ it.each([false, true])('opens a shared audio link with the correct role (owner: 
             expect(element.textContent).toContain('Waiting for the host');
         }
         expect(getUserMedia).toHaveBeenCalledWith(expect.objectContaining({ video: false }));
+        const grid = element.querySelector('[aria-label="Call participants"]');
+        expect(grid.classList.contains(`guest-call-${layout}`)).toBe(true);
+        expect(grid.querySelectorAll('article')).toHaveLength(others + 1);
+        if (owner) {
+            expect(element.querySelector('[aria-label="Remove Guest 0"] svg')).not.toBeNull();
+            expect(element.querySelector('[aria-label="Admit Visitor"] svg')).not.toBeNull();
+            expect(element.querySelector('[aria-label="Decline Visitor"] svg')).not.toBeNull();
+        }
     } finally {
         await act(async () => root.unmount());
         expect(stop).toHaveBeenCalled();

@@ -1,3 +1,4 @@
+import { ClipboardDocumentIcon, LinkIcon, PaperAirplaneIcon, PhoneIcon, ShareIcon } from '@heroicons/react/24/outline';
 import { useRef, useState } from 'react';
 import axios from 'axios';
 
@@ -66,8 +67,8 @@ export default function CallLinkCreator({ token, onSend }) {
                     <option value="video">Video</option><option value="voice">Audio</option>
                 </select>
             </label>
-            <button type="submit" disabled={busy} className="rounded-lg bg-emerald-600 px-4 py-2 font-semibold disabled:opacity-50">
-                {busy ? 'Creating…' : 'Create link'}
+            <button type="submit" disabled={busy} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 font-semibold disabled:opacity-50">
+                <LinkIcon className="h-5 w-5" aria-hidden="true" /> {busy ? 'Creating…' : 'Create link'}
             </button>
         </form>
         {link && <>
@@ -75,10 +76,10 @@ export default function CallLinkCreator({ token, onSend }) {
                 className="w-full rounded-lg border border-white/15 bg-black/30 px-3 py-2 text-sm" />
             <p className="text-xs text-gray-300">Guests can request to join without an account. Link expires at {new Date(link.expires * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.</p>
             <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={copy} className="rounded-lg bg-white/10 px-3 py-2 text-sm">Copy link</button>
-                {navigator.share && <button type="button" onClick={share} className="rounded-lg bg-white/10 px-3 py-2 text-sm">Share link</button>}
-                {onSend && <button type="button" disabled={busy} onClick={sendToChat} className="rounded-lg bg-white/10 px-3 py-2 text-sm disabled:opacity-50">Send to chat</button>}
-                <a href={link.host} className="rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold">Open as host</a>
+                <button type="button" onClick={copy} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-white/10 px-3 py-2 text-sm"><ClipboardDocumentIcon className="h-5 w-5" aria-hidden="true" /> Copy link</button>
+                {navigator.share && <button type="button" onClick={share} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-white/10 px-3 py-2 text-sm"><ShareIcon className="h-5 w-5" aria-hidden="true" /> Share link</button>}
+                {onSend && <button type="button" disabled={busy} onClick={sendToChat} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-white/10 px-3 py-2 text-sm disabled:opacity-50"><PaperAirplaneIcon className="h-5 w-5" aria-hidden="true" /> Send to chat</button>}
+                <a href={link.host} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold"><PhoneIcon className="h-5 w-5" aria-hidden="true" /> Open as host</a>
             </div>
         </>}
         {notice && <p role="status" className="text-sm text-gray-200">{notice}</p>}

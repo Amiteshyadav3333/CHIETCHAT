@@ -57,3 +57,50 @@ it('queues an early ICE candidate and attaches remote media after admission', as
         globalThis.IS_REACT_ACT_ENVIRONMENT = previous;
     }
 });
+
+it('shows the roster and connects other guests while one peer offer is stalled', async () => {
+    const previous = globalThis.IS_REACT_ACT_ENVIRONMENT;
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+    const root = createRoot(document.createElement('div'));
+    const peers = [];
+    const sent = vi.fn();
+    class Peer {
+        constructor() { peers.push(this); }
+        addTrack = vi.fn();
+        close = vi.fn();
+        createOffer() {
+            if (this === peers[0]) return new Promise(() => {});
+            return Promise.resolve({ type: 'offer', sdp: 'second-offer' });
+        }
+        async setLocalDescription(value) { this.localDescription = { toJSON: () => value }; }
+    }
+    vi.stubGlobal('RTCPeerConnection', Peer);
+    const participants = [{ id: 'b', name: 'First guest' }, { id: 'c', name: 'Second guest' }];
+    const fetchState = vi.fn().mockResolvedValue({ status: 'admitted', waiting: [], participants, signals: [], iceServers: [] });
+    vi.stubGlobal('fetch', async (url, options) => {
+        if (url.includes('/state?')) return { ok: true, json: fetchState };
+        sent(JSON.parse(options.body));
+        return { ok: true, json: async () => ({ ok: true }) };
+    });
+    const media = { getTracks: () => [{ kind: 'video' }], getVideoTracks: () => [{}] };
+    const session = { media, seat: { id: 'a', secret: 'seat-test', kind: 'video' } };
+    const onClosed = vi.fn();
+    let state;
+    function Harness() {
+        state = useGuestCall('room', session, onClosed);
+        return null;
+    }
+    try {
+        await act(async () => root.render(<Harness />));
+        expect(state.participants).toEqual(participants);
+        expect(peers).toHaveLength(2);
+        expect(sent).toHaveBeenCalledWith(expect.objectContaining({ target: 'c', type: 'description' }));
+        const reads = fetchState.mock.calls.length;
+        await act(async () => state.refresh());
+        expect(fetchState).toHaveBeenCalledTimes(reads + 1);
+    } finally {
+        await act(async () => root.unmount());
+        vi.unstubAllGlobals();
+        globalThis.IS_REACT_ACT_ENVIRONMENT = previous;
+    }
+});

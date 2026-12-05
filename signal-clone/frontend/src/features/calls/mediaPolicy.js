@@ -29,13 +29,38 @@ export const callMediaConstraints = (callType, facingMode = 'user') => {
     };
 };
 
+export function guestCallMediaConstraints(callType) {
+    const constraints = callMediaConstraints(callType);
+    if (!constraints.video) return constraints;
+    return {
+        ...constraints,
+        video: {
+            ...constraints.video,
+            width: { ideal: 1280, max: 1280 },
+            height: { ideal: 720, max: 720 },
+            frameRate: { ideal: 30, max: 30 },
+        },
+    };
+}
+
+export const guestVideoProfiles = [
+    { maxBitrate: 1500000, maxFramerate: 30, scaleResolutionDownBy: 1 },
+    { maxBitrate: 550000, maxFramerate: 20, scaleResolutionDownBy: 1.5 },
+    { maxBitrate: 180000, maxFramerate: 12, scaleResolutionDownBy: 2.5 },
+];
+
+export function initialGuestQuality(connection) {
+    const slow = connection?.saveData || ['slow-2g', '2g', '3g'].includes(connection?.effectiveType);
+    return { level: slow ? 2 : 1, goodSamples: 0 };
+}
+
 const videoProfiles = [
     { maxBitrate: 850000, maxFramerate: 24, scaleResolutionDownBy: 1 },
     { maxBitrate: 450000, maxFramerate: 18, scaleResolutionDownBy: 1.5 },
     { maxBitrate: 200000, maxFramerate: 12, scaleResolutionDownBy: 2 },
 ];
 
-export function updateCallQuality(state, stats, peerCount) {
+export function updateCallQuality(state, stats, peerCount, profiles = videoProfiles) {
     const reports = [...stats.values()];
     const selectedId = reports.find(row => row.type === 'transport' && row.selectedCandidatePairId)?.selectedCandidatePairId;
     const pair = stats.get(selectedId) || reports.find(row => row.type === 'candidate-pair' && row.nominated && row.state === 'succeeded');
@@ -44,26 +69,31 @@ export function updateCallQuality(state, stats, peerCount) {
     const video = reports.filter(row => row.type === 'outbound-rtp' && (row.kind || row.mediaType) === 'video' && row.active !== false);
     const cpuLimited = video.some(row => row.qualityLimitationReason === 'cpu');
     const bandwidthLimited = video.some(row => row.qualityLimitationReason === 'bandwidth');
+    const remoteVideo = profiles === guestVideoProfiles ? reports.filter(row =>
+        row.type === 'remote-inbound-rtp' && (row.kind || row.mediaType) === 'video') : [];
+    const packetLoss = remoteVideo.some(row => row.fractionLost > 0.08);
+    const healthyFeedback = remoteVideo.some(row => row.roundTripTime > 0 && row.roundTripTime < 0.2 &&
+        row.fractionLost >= 0 && row.fractionLost < 0.02);
     const audioJitter = reports.some(row => row.type === 'remote-inbound-rtp' && (row.kind || row.mediaType) === 'audio' && row.jitter > 0.06);
     const minimum = peerCount >= 4 ? 2 : peerCount > 1 ? 1 : 0;
     const level = Math.max(state.level, minimum);
-    const congested = cpuLimited || bandwidthLimited || audioJitter || rtt > 0.4 ||
-        (Number.isFinite(capacity) && capacity < videoProfiles[level].maxBitrate + 100000);
+    const congested = cpuLimited || bandwidthLimited || packetLoss || audioJitter || rtt > 0.4 ||
+        (Number.isFinite(capacity) && capacity < profiles[level].maxBitrate + 100000);
     if (congested) return { level: Math.min(2, level + 1), goodSamples: 0 };
-    if (level === minimum || !Number.isFinite(capacity) || rtt > 0.25 ||
-        capacity < videoProfiles[level - 1].maxBitrate * 1.3 + 100000) {
+    if (level === minimum || rtt > 0.25 || (Number.isFinite(capacity)
+        ? capacity < profiles[level - 1].maxBitrate * 1.3 + 100000 : !healthyFeedback)) {
         return { level, goodSamples: 0 };
     }
     return state.goodSamples >= 2 ? { level: level - 1, goodSamples: 0 } : { level, goodSamples: state.goodSamples + 1 };
 }
 
-export async function applyCallQuality(pc, level, screenTrack) {
+export async function applyCallQuality(pc, level, screenTrack, profiles = videoProfiles) {
     await Promise.allSettled(pc.getSenders().map(async sender => {
         if (!sender.track) return;
         const parameters = sender.getParameters();
         const encoding = parameters.encodings?.[0];
         if (!encoding) return;
-        const profile = sender.track.kind === 'audio' ? { maxBitrate: 64000 } : { ...videoProfiles[level] };
+        const profile = sender.track.kind === 'audio' ? { maxBitrate: 64000 } : { ...profiles[level] };
         if (screenTrack && sender.track === screenTrack) {
             profile.maxFramerate = Math.min(profile.maxFramerate, 15);
             profile.scaleResolutionDownBy = Math.min(profile.scaleResolutionDownBy, 1.5);

@@ -1,9 +1,9 @@
-import { MicrophoneIcon, PhoneXMarkIcon, VideoCameraIcon, VideoCameraSlashIcon, SignalIcon } from '@heroicons/react/24/outline';
+import { MicrophoneIcon, PhoneXMarkIcon, VideoCameraIcon, VideoCameraSlashIcon, SignalIcon, ArrowPathIcon, ArrowRightEndOnRectangleIcon, CheckIcon, XMarkIcon, UserMinusIcon, SpeakerWaveIcon } from '@heroicons/react/24/outline';
 import './guestCall.css';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { useParams } from '../../utils/clientRouter';
-import { callMediaConstraints } from './mediaPolicy';
+import { guestCallMediaConstraints } from './mediaPolicy';
 import { guestCallRequest, useGuestCall } from './useGuestCall';
 
 function Participant({ name, stream, local, video, cameraOff = false }) {
@@ -22,8 +22,11 @@ function Participant({ name, stream, local, video, cameraOff = false }) {
             : !local && <audio ref={element} autoPlay />}
         {(!video || !stream || cameraOff) && <div className="guest-call-avatar" aria-hidden="true">{name.trim().slice(0, 1).toUpperCase()}</div>}
         <span className="guest-call-name">{name}</span>
-        {needsPlay && <button type="button" className="guest-call-play-audio" onClick={() =>
-            element.current?.play().then(() => setNeedsPlay(false)).catch(() => {})}>Play audio</button>}
+        {needsPlay && <button type="button" className="guest-call-play-audio guest-call-icon-button"
+            aria-label={`Play audio for ${name}`} title={`Play audio for ${name}`} onClick={() =>
+                element.current?.play().then(() => setNeedsPlay(false)).catch(() => {})}>
+            <SpeakerWaveIcon aria-hidden="true" />
+        </button>}
     </article>;
 }
 
@@ -83,10 +86,10 @@ export default function GuestCallPage() {
                 throw new Error('Your browser does not support calls.');
             }
             try {
-                media = await navigator.mediaDevices.getUserMedia(callMediaConstraints(room.kind));
+                media = await navigator.mediaDevices.getUserMedia(guestCallMediaConstraints(room.kind));
             } catch (error) {
                 if (room.kind !== 'video' || !['NotFoundError', 'NotReadableError', 'OverconstrainedError'].includes(error.name)) throw error;
-                media = await navigator.mediaDevices.getUserMedia(callMediaConstraints('voice'));
+                media = await navigator.mediaDevices.getUserMedia(guestCallMediaConstraints('voice'));
             }
             if (!mounted.current) throw new Error('Call closed.');
             if (host) {
@@ -116,6 +119,7 @@ export default function GuestCallPage() {
     async function action(type, target) {
         try {
             await guestCallRequest(roomId, 'action', { seat: session.seat, data: { action: type, target } });
+            if (type === 'admit' || type === 'remove') state.refresh?.();
             if (type === 'end' || type === 'leave') finish(type === 'end' ? 'Call ended.' : 'You left the call.');
         } catch (error) {
             if (['leave', 'end'].includes(type)) finish(error.message);
@@ -126,17 +130,21 @@ export default function GuestCallPage() {
     const videoCall = (session?.seat.kind ?? room?.kind) === 'video';
     const participants = session ? state.participants.filter(person => person.id !== session.seat.id) : [];
     const waiting = session && !host && state.status === 'waiting';
+    const participantCount = participants.length + 1;
+    const gridLayout = participantCount === 1 ? 'solo' : participantCount === 2 ? 'pair' : 'group';
     const layout = !session ? 'guest-call-entry' : videoCall ? 'guest-call-video-room' : 'guest-call-audio-room';
     return <main className={`guest-call-page ${layout}`}>
         <div className="guest-call-layout">
             <header className="guest-call-header">
                 <div className="guest-call-brand"><img src="/ducor-lion-mark.svg" alt="" /> Ducor</div>
                 <h1>{room ? (videoCall ? 'Video call' : 'Audio call') : 'Join call'}</h1>
-                {session && !waiting && <span className="guest-call-count">{participants.length + 1} in call</span>}
+                {session && !waiting && <span className="guest-call-count">{participantCount} in call</span>}
             </header>
             {(error || (session && state.notice)) && <p role="status" className="guest-call-status">{error || state.notice}</p>}
             {!valid ? <p role="alert">This call link is incomplete or invalid.</p> : !room ?
-                (error ? <button type="button" onClick={() => { setError(''); setAttempt(value => value + 1); }}>Try again</button>
+                (error ? <button type="button" className="guest-call-primary" onClick={() => { setError(''); setAttempt(value => value + 1); }}>
+                    <ArrowPathIcon aria-hidden="true" /> Try again
+                </button>
                     : <p role="status">Opening call link…</p>) : !session ?
                 <form onSubmit={join} className="guest-call-join">
                     <div className="guest-call-entry-icon">{videoCall ? <VideoCameraIcon aria-hidden="true" /> : <MicrophoneIcon aria-hidden="true" />}</div>
@@ -145,25 +153,36 @@ export default function GuestCallPage() {
                         onChange={event => setName(event.target.value)} className="guest-call-input" /></label>}
                     <p className="text-sm text-slate-300">{host ? 'Admit guests after they request to join.' : 'The host must admit you. You can join without an account.'}</p>
                     <button type="submit" disabled={busy} className="guest-call-primary">
+                        <ArrowRightEndOnRectangleIcon aria-hidden="true" />
                         {busy ? 'Joining…' : host ? 'Start as host' : 'Request to join'}
                     </button>
                 </form> : <>
                     {waiting && <p role="status" className="guest-call-status"><SignalIcon aria-hidden="true" /> Waiting for the host to admit you…</p>}
-                    <section aria-label="Call participants" className={`guest-call-grid ${participants.length === 1 ? 'guest-call-pair' : ''}`}>
+                    <section aria-label="Call participants" className={`guest-call-grid guest-call-${gridLayout}`}
+                        data-density={participantCount > 4 ? 'compact' : 'regular'}>
                         <div className="guest-call-self">
                             <Participant name="You" local video={videoCall} cameraOff={!camera} stream={session.media} />
                         </div>
                         {participants.map(person => <div className="guest-call-person" key={person.id}>
                             <Participant name={person.name} stream={state.streams[person.id]} video={videoCall} />
-                            {host && <button className="guest-call-remove" onClick={() => action('remove', person.id)}>Remove {person.name}</button>}
+                            {host && <button type="button" className="guest-call-remove guest-call-icon-button"
+                                aria-label={`Remove ${person.name}`} title={`Remove ${person.name}`} onClick={() => action('remove', person.id)}>
+                                <UserMinusIcon aria-hidden="true" />
+                            </button>}
                         </div>)}
                     </section>
                     {!!state.waiting.length && host && <section className="guest-call-lobby">
                         <h2 className="font-bold">Waiting to join</h2>
                         {state.waiting.map(person => <div key={person.id} className="guest-call-lobby-row">
                             <span className="guest-call-request-name">{person.name}</span>
-                            <button className="guest-call-admit" onClick={() => action('admit', person.id)}>Admit</button>
-                            <button className="guest-call-decline" onClick={() => action('remove', person.id)}>Decline</button>
+                            <button type="button" className="guest-call-admit guest-call-icon-button"
+                                aria-label={`Admit ${person.name}`} title={`Admit ${person.name}`} onClick={() => action('admit', person.id)}>
+                                <CheckIcon aria-hidden="true" />
+                            </button>
+                            <button type="button" className="guest-call-decline guest-call-icon-button"
+                                aria-label={`Decline ${person.name}`} title={`Decline ${person.name}`} onClick={() => action('remove', person.id)}>
+                                <XMarkIcon aria-hidden="true" />
+                            </button>
                         </div>)}
                     </section>}
                     <nav aria-label="Call controls" className="guest-call-controls">

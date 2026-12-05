@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyCallQuality, callMediaConstraints, optimizeCallSdp, updateCallQuality } from './mediaPolicy';
+import { applyCallQuality, callMediaConstraints, guestCallMediaConstraints, guestVideoProfiles, initialGuestQuality, optimizeCallSdp, updateCallQuality } from './mediaPolicy';
 
 describe('call media policy', () => {
     it('keeps voice calls audio-only and video calls device-aware', () => {
@@ -31,6 +31,38 @@ describe('call media policy', () => {
         }
         expect(updateCallQuality(quality, stats, 1).level).toBe(0);
         expect(updateCallQuality(quality, stats, 4).level).toBe(2);
+    });
+
+    it('requests HD when available and starts conservatively on metered networks', () => {
+        expect(guestCallMediaConstraints('voice').video).toBe(false);
+        expect(guestCallMediaConstraints('video').video).toMatchObject({
+            width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 },
+        });
+        expect(initialGuestQuality({ saveData: true }).level).toBe(2);
+        expect(initialGuestQuality({ effectiveType: '3g' }).level).toBe(2);
+        expect(initialGuestQuality(undefined).level).toBe(1);
+    });
+
+    it('degrades guest video under packet loss and only returns to HD after sustained recovery', () => {
+        const stats = new Map([
+            ['pair', { type: 'candidate-pair', nominated: true, state: 'succeeded', availableOutgoingBitrate: 2_500_000 }],
+            ['video', { type: 'remote-inbound-rtp', kind: 'video', fractionLost: 0.12 }],
+        ]);
+        const update = (state, count = 1) => updateCallQuality(state, stats, count, guestVideoProfiles);
+        expect(update({ level: 1, goodSamples: 0 }).level).toBe(2);
+        stats.delete('video');
+        let quality = initialGuestQuality();
+        quality = update(update(quality));
+        expect(quality.level).toBe(1);
+        expect(update(quality).level).toBe(0);
+        expect(update(quality, 4).level).toBe(2);
+    });
+
+    it('uses healthy remote feedback when outgoing bitrate stats are unavailable', () => {
+        const stats = new Map([['video', {
+            type: 'remote-inbound-rtp', kind: 'video', fractionLost: 0.01, roundTripTime: 0.12,
+        }]]);
+        expect(updateCallQuality({ level: 1, goodSamples: 2 }, stats, 1, guestVideoProfiles).level).toBe(0);
     });
 
     it('sets a separate audio budget and caps the video sender', async () => {

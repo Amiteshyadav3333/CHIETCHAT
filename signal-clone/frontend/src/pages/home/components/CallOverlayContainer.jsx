@@ -9,6 +9,7 @@ export const CallOverlayContainer = ({
     callRingState,
     preparedCallStreamRef,
     incomingCall,
+    accountId,
     acceptCall,
     rejectCall,
     activeChat,
@@ -26,6 +27,8 @@ export const CallOverlayContainer = ({
                     onReject={rejectCall}
                     playSound={localStorage.getItem('call_sounds') !== '0'}
                     chatId={incomingCall.chatId}
+                    accountId={accountId}
+                    callerId={incomingCall.callerId}
                 />
             )}
 

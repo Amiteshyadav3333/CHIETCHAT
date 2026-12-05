@@ -18,7 +18,18 @@ export const useChatPreferences = (user) => {
     const [nicknameInput, setNicknameInput] = useState('');
     const [showTranslateEnabled, setShowTranslateEnabled] = useState(() => localStorage.getItem('translate_btn_enabled') !== 'false');
     const [theme, setTheme] = useState(() => localStorage.getItem('chat_theme') || 'dark');
-    const [wallpaper, setWallpaper] = useState(() => localStorage.getItem('chat_wallpaper') || 'white');
+    const [wallpaper, updateWallpaper] = useState(() => {
+        if (user?.uiPreferences?.wallpaper) return user.uiPreferences.wallpaper;
+        const stored = localStorage.getItem('chat_wallpaper');
+        // Older clients cached the white default as if it were a saved choice.
+        if (stored === 'white' && localStorage.getItem('chat_wallpaper_white_selected') !== '1') return 'gradient';
+        return stored || 'gradient';
+    });
+    const setWallpaper = useCallback(value => {
+        if (value === 'white') localStorage.setItem('chat_wallpaper_white_selected', '1');
+        else localStorage.removeItem('chat_wallpaper_white_selected');
+        updateWallpaper(value);
+    }, []);
 
     const toggleArchive = useCallback((chatId) => {
         setArchivedChats(prev => {
@@ -76,7 +87,7 @@ export const useChatPreferences = (user) => {
             if (saved[key] !== undefined) localStorage.setItem(storageKey, typeof saved[key] === 'boolean' ? (saved[key] ? '1' : '0') : String(saved[key]));
         });
         window.dispatchEvent(new Event('cheetchat-colour-updated'));
-    }, [user?.uiPreferences]);
+    }, [setWallpaper, user?.uiPreferences]);
 
     return {
         archivedChats, setArchivedChats,

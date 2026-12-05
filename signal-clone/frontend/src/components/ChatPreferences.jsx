@@ -36,8 +36,8 @@ const convertVoiceClipToWav = async sourceBlob => {
 };
 
 const WALLPAPERS = [
-    ['white', 'White', 'bg-white'],
     ['gradient', 'Dark', 'bg-[#0b141a]'],
+    ['white', 'White', 'bg-white'],
     ['dots', 'Dots', 'bg-gray-700'],
     ['emerald', 'Green', 'bg-emerald-800'],
     ['sunset', 'Sunset', 'bg-gradient-to-br from-orange-900 to-fuchsia-900'],

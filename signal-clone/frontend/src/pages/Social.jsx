@@ -1,4 +1,5 @@
 import CallLinkCreator from '../features/calls/CallLinkCreator';
+import ChatSoundPreferences from '../components/ChatSoundPreferences';
 import React, { useContext, useEffect, useRef, useState, useCallback } from 'react';
 import axios from 'axios';
 import { AuthContext } from '../context/AuthContext';
@@ -948,6 +949,14 @@ const UserProfileView = ({ userId, currentUser, token, updateUser, onBack, onOpe
                         )}
                     </div>
 
+                    {!isOwnProfile && currentUser?.id && u?.id && (
+                        <details className="my-3 rounded-xl border border-white/10 p-3 text-white">
+                            <summary className="cursor-pointer text-sm font-semibold">Custom ringtone</summary>
+                            <div className="mt-3">
+                                <ChatSoundPreferences key={u.id} accountId={currentUser.id} contactId={u.id} />
+                            </div>
+                        </details>
+                    )}
                     {isOwnProfile && !editMode && <details className="my-3 rounded-xl border border-white/10 p-3 text-white">
                         <summary className="cursor-pointer text-sm font-semibold">Call Links</summary>
                         <div className="mt-3"><CallLinkCreator token={token} /></div>

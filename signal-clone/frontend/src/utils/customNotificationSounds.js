@@ -56,6 +56,7 @@ export async function getStoredAudioData(chatId, type) {
         const db = await openAudioDB();
         return new Promise((resolve) => {
             const tx = db.transaction(STORE_NAME, 'readonly');
+            tx.oncomplete = tx.onabort = () => db.close();
             const store = tx.objectStore(STORE_NAME);
             const getReq = store.get(key);
             getReq.onsuccess = () => {
@@ -77,42 +78,33 @@ export async function saveCustomAudioFile(chatId, type, file) {
     if (!chatId || !file) return null;
     const key = `${type}_${chatId}`;
 
-    return new Promise((resolve, reject) => {
+    const audioTypes = { mp3: 'mpeg', wav: 'wav', m4a: 'mp4', aac: 'aac', ogg: 'ogg', opus: 'ogg', flac: 'flac', webm: 'webm' };
+    const inferredType = audioTypes[file.name.split('.').pop()?.toLowerCase()];
+    const audioFile = !file.type.startsWith('audio/') && inferredType ? file.slice(0, file.size, `audio/${inferredType}`) : file;
+    const audioData = await new Promise((resolve, reject) => {
         const reader = new FileReader();
-        reader.onload = async () => {
-            const audioData = String(reader.result);
-            audioMemoryCache.set(key, audioData);
-
-            try {
-                const db = await openAudioDB();
-                const tx = db.transaction(STORE_NAME, 'readwrite');
-                const store = tx.objectStore(STORE_NAME);
-                store.put({
-                    key,
-                    type,
-                    chatId: String(chatId),
-                    audioData,
-                    fileName: file.name,
-                    fileSize: file.size,
-                    mimeType: file.type,
-                    updatedAt: Date.now(),
-                });
-            } catch (err) {
-                console.warn('Could not persist to IndexedDB, stored in memory cache only', err);
-            }
-
-            // Save metadata synchronously in localStorage
-            setSoundMetadata(chatId, type, {
-                hasCustomAudio: true,
-                fileName: file.name,
-                presetId: 'custom',
-            });
-
-            resolve({ success: true, fileName: file.name, audioData });
-        };
+        reader.onload = () => resolve(String(reader.result));
         reader.onerror = () => reject(reader.error);
-        reader.readAsDataURL(file);
+        reader.readAsDataURL(audioFile);
     });
+    const db = await openAudioDB();
+    try {
+        await new Promise((resolve, reject) => {
+            const tx = db.transaction(STORE_NAME, 'readwrite');
+            tx.oncomplete = resolve;
+            tx.onabort = () => reject(tx.error || new Error('Could not save audio'));
+            tx.objectStore(STORE_NAME).put({ key, audioData });
+        });
+    } finally {
+        db.close();
+    }
+    setSoundMetadata(chatId, type, {
+        hasCustomAudio: true,
+        fileName: file.name,
+        presetId: 'custom',
+    }, { required: true });
+    audioMemoryCache.set(key, audioData);
+    return { success: true, fileName: file.name, audioData };
 }
 
 /**
@@ -162,6 +154,7 @@ export async function removeCustomAudio(chatId, type) {
     try {
         const db = await openAudioDB();
         const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.oncomplete = tx.onabort = () => db.close();
         tx.objectStore(STORE_NAME).delete(key);
     } catch {
         // ignore
@@ -179,9 +172,9 @@ export async function removeCustomAudio(chatId, type) {
  */
 export function setSoundPreset(chatId, type, presetId) {
     if (!chatId) return;
-    const current = getSoundSetting(chatId, type);
     setSoundMetadata(chatId, type, {
-        ...current,
+        hasCustomAudio: false,
+        fileName: '',
         presetId: presetId || 'default',
     });
 }
@@ -190,24 +183,65 @@ export function setSoundPreset(chatId, type, presetId) {
  * Read current sound setting for a chat
  */
 export function getSoundSetting(chatId, type) {
-    if (!chatId) return { presetId: 'default', hasCustomAudio: false, fileName: '' };
+    if (!chatId) return defaultSoundSetting();
     try {
         const raw = localStorage.getItem(`custom_sound_meta_${type}_${chatId}`);
-        if (raw) return JSON.parse(raw);
+        if (raw) return JSON.parse(raw) || defaultSoundSetting();
     } catch {
         // ignore
     }
+    return defaultSoundSetting();
+}
+
+function defaultSoundSetting() {
     return { presetId: 'default', hasCustomAudio: false, fileName: '' };
 }
 
-function setSoundMetadata(chatId, type, meta) {
+export function contactRingtoneKey(accountId, contactId) {
+    return accountId && contactId ? `contact_${accountId}_${contactId}` : null;
+}
+
+export function getCallRingtoneScope(chatId, profileKey) {
+    try {
+        if (profileKey && localStorage.getItem(`custom_sound_meta_call_${profileKey}`)) return profileKey;
+    } catch { /* Use the existing chat preference when storage is unavailable. */ }
+    return chatId;
+}
+
+export function isOnlineRingtoneUrl(value) {
+    try {
+        const url = new URL(value);
+        return url.protocol === 'https:' && !url.username && !url.password &&
+            (url.hostname.endsWith('.mzstatic.com') || url.hostname === 'audio-ssl.itunes.apple.com' ||
+                /\.(mp3|wav|m4a|aac|ogg|opus|flac|webm)$/i.test(url.pathname));
+    } catch {
+        return false;
+    }
+}
+
+export function setOnlineRingtone(scope, track) {
+    if (!scope || !isOnlineRingtoneUrl(track?.previewUrl)) throw new Error('This song has no playable preview.');
+    setSoundMetadata(scope, 'call', {
+        presetId: 'custom',
+        hasCustomAudio: true,
+        fileName: [track.title, track.artist].filter(Boolean).join(' · ').slice(0, 220),
+        previewUrl: track.previewUrl,
+    }, { required: true });
+}
+
+export function getSoundAudio(scope, type, config = getSoundSetting(scope, type)) {
+    if (isOnlineRingtoneUrl(config.previewUrl)) return Promise.resolve(config.previewUrl);
+    return getStoredAudioData(scope, type);
+}
+
+function setSoundMetadata(chatId, type, meta, { required = false } = {}) {
     try {
         localStorage.setItem(`custom_sound_meta_${type}_${chatId}`, JSON.stringify(meta));
         window.dispatchEvent(new CustomEvent('cheetchat-sound-config-updated', {
-            detail: { chatId, type, ...meta },
+            detail: { chatId: String(chatId), type, ...meta },
         }));
-    } catch {
-        // ignore
+    } catch (error) {
+        if (required) throw error;
     }
 }
 
@@ -345,6 +379,7 @@ export function synthesizeCallPreset(presetId) {
         if (stopped) return;
         try {
             if (ctx.state === 'suspended') await ctx.resume();
+            if (stopped) return;
             const t = ctx.currentTime;
 
             switch (presetId) {
@@ -472,99 +507,88 @@ export async function playMessageNotification(chatId, { isMuted = false } = {}) 
  * Start call ringtone for incoming call from a chat (contact or group).
  * Returns controller with .stop() method.
  */
-export function startCallRingtone(chatId, { playSound = true } = {}) {
+export function startCallRingtone(chatId, { playSound = true, profileKey } = {}) {
     if (!playSound || (typeof localStorage !== 'undefined' && localStorage.getItem('call_sounds') === '0')) {
-        return { stop: () => {} };
+        return { stop() {} };
     }
 
-    const setting = getSoundSetting(chatId, 'call');
+    const scope = getCallRingtoneScope(chatId, profileKey);
+    const scopes = [scope, 'global'];
     let stopped = false;
-    let activePlayer = null;
+    let cleanup = () => {};
 
-    const controller = {
-        stop: () => {
-            stopped = true;
-            if (activePlayer) {
-                if (typeof activePlayer.stop === 'function') {
-                    activePlayer.stop();
-                } else if (activePlayer instanceof HTMLAudioElement) {
-                    activePlayer.pause();
-                    activePlayer.currentTime = 0;
-                }
+    const playNext = async (index) => {
+        if (stopped) return;
+        if (index >= scopes.length) {
+            cleanup = synthesizeCallPreset('default').stop;
+            return;
+        }
+
+        const key = scopes[index];
+        const setting = getSoundSetting(key, 'call');
+        if (!setting.hasCustomAudio) {
+            if (setting.presetId && setting.presetId !== 'default' && setting.presetId !== 'custom') {
+                cleanup = synthesizeCallPreset(setting.presetId).stop;
+            } else {
+                playNext(index + 1);
             }
-        },
+            return;
+        }
+
+        const source = await getSoundAudio(key, 'call', setting);
+        if (stopped) return;
+        if (!source) {
+            playNext(index + 1);
+            return;
+        }
+
+        const audio = new Audio(source);
+        audio.loop = true;
+        let released = false;
+        const release = () => {
+            released = true;
+            window.removeEventListener('pointerdown', play);
+            window.removeEventListener('keydown', play);
+            audio.removeEventListener('error', fallback);
+            audio.pause();
+        };
+        const fallback = () => {
+            if (stopped || released) return;
+            release();
+            playNext(index + 1);
+        };
+        function play() {
+            if (stopped || released) return;
+            window.removeEventListener('pointerdown', play);
+            window.removeEventListener('keydown', play);
+            audio.play().catch(error => {
+                if (stopped || released) return;
+                if (error.name !== 'NotAllowedError') {
+                    fallback();
+                    return;
+                }
+                window.addEventListener('pointerdown', play);
+                window.addEventListener('keydown', play);
+            });
+        }
+
+        cleanup = release;
+        audio.addEventListener('error', fallback);
+        play();
     };
 
-    // If custom audio file exists for this chat, play it looping
-    if (setting.hasCustomAudio) {
-        getStoredAudioData(chatId, 'call').then((audioData) => {
-            if (stopped) return;
-            if (audioData) {
-                try {
-                    const audio = new Audio(audioData);
-                    audio.loop = true;
-                    audio.play().catch(() => {
-                        // Fallback to synth if audio play blocked
-                        if (!stopped) activePlayer = synthesizeCallPreset(setting.presetId || 'default');
-                    });
-                    activePlayer = audio;
-                    return;
-                } catch {
-                    // fall back
-                }
-            }
-            if (!stopped) activePlayer = synthesizeCallPreset(setting.presetId || 'default');
-        });
-        return controller;
-    }
-
-    // Check if per-chat preset is set
-    if (setting.presetId && setting.presetId !== 'default' && setting.presetId !== 'custom') {
-        activePlayer = synthesizeCallPreset(setting.presetId);
-        return controller;
-    }
-
-    // Otherwise check global custom call ringtone song
-    const globalSetting = getGlobalSoundSetting('call');
-    if (globalSetting.hasCustomAudio) {
-        getGlobalCustomAudio('call').then((audioData) => {
-            if (stopped) return;
-            if (audioData) {
-                try {
-                    const audio = new Audio(audioData);
-                    audio.loop = true;
-                    audio.play().catch(() => {
-                        if (!stopped) activePlayer = synthesizeCallPreset(globalSetting.presetId || 'default');
-                    });
-                    activePlayer = audio;
-                    return;
-                } catch {
-                    // fall back
-                }
-            }
-            if (!stopped) activePlayer = synthesizeCallPreset(globalSetting.presetId || 'default');
-        });
-        return controller;
-    }
-
-    if (globalSetting.presetId && globalSetting.presetId !== 'default' && globalSetting.presetId !== 'custom') {
-        activePlayer = synthesizeCallPreset(globalSetting.presetId);
-        return controller;
-    }
-
-    // Otherwise play synthesized default call ringtone preset
-    activePlayer = synthesizeCallPreset('default');
-    return controller;
+    playNext(0);
+    return { stop() { stopped = true; cleanup(); } };
 }
 
 /**
  * Preview sound helper for settings UI (preview message tone or preview call ringtone)
  */
-export function previewSound(type, presetId, customAudioData = null) {
+export function previewSound(type, presetId, customAudioData = null, onError = () => {}) {
     if (customAudioData) {
         try {
             const audio = new Audio(customAudioData);
-            audio.play().catch(() => {});
+            audio.play().catch(onError);
             return {
                 stop: () => {
                     audio.pause();

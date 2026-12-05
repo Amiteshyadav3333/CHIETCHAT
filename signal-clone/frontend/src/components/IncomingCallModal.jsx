@@ -1,20 +1,20 @@
 import React, { useEffect, useRef } from 'react';
 import { PhoneIcon, XMarkIcon } from '@heroicons/react/24/solid';
-import { startCallRingtone } from '../utils/customNotificationSounds';
+import { contactRingtoneKey, startCallRingtone } from '../utils/customNotificationSounds';
 
-const IncomingCallModal = ({ callerName, callType = 'video', onAccept, onReject, playSound = true, chatId }) => {
+const IncomingCallModal = ({ callerName, callType = 'video', onAccept, onReject, playSound = true, chatId, accountId, callerId }) => {
     const ringtoneRef = useRef(null);
 
     useEffect(() => {
         if (!playSound) return undefined;
 
-        const controller = startCallRingtone(chatId, { playSound: true });
+        const controller = startCallRingtone(chatId, { playSound, profileKey: contactRingtoneKey(accountId, callerId) });
         ringtoneRef.current = controller;
 
         return () => {
             controller?.stop();
         };
-    }, [chatId, playSound]);
+    }, [accountId, callerId, chatId, playSound]);
 
     const stopRingtone = () => {
         ringtoneRef.current?.stop();

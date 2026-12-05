@@ -234,6 +234,7 @@ export const ChatInfoDrawer = ({
                                     disappearingTtl={disappearingTtl}
                                     onDisappearingChange={updateDisappearingTtl}
                                     chatId={visibleActiveChat.id}
+                                    contactId={other?.id}
                                     onOpenDraw={() => { setShowInfoPanel(false); setShowChatDraw(true); }}
                                     snapMode={snapMode}
                                     onSnapModeChange={updateSnapMode}

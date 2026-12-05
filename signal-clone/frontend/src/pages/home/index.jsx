@@ -2554,6 +2554,7 @@ export const Home = () => {
                 callRingState={calls.callRingState}
                 preparedCallStreamRef={calls.preparedCallStreamRef}
                 incomingCall={calls.incomingCall}
+                accountId={user.id}
                 acceptCall={calls.acceptCall}
                 rejectCall={calls.rejectCall}
                 activeChat={activeChat}

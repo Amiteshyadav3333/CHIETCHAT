@@ -144,7 +144,7 @@ export default function TelegramGroupInfo({ chat, user, token, messages, request
                         />
                         {showSoundSettings && (
                             <div className="border-t border-b border-white/10 bg-[#131c24] p-3">
-                                <ChatSoundPreferences chatId={chat.id} />
+                                <ChatSoundPreferences key={chat.id} chatId={chat.id} />
                             </div>
                         )}
                         <Row icon={LinkIcon} title={copied ? 'Invite link copied' : 'Invite via link'} subtitle={inviteLink} onClick={copyInvite} action={copied ? <CheckIcon className="h-5 w-5 text-emerald-400" /> : null} />

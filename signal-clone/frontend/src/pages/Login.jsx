@@ -4,13 +4,16 @@ import { AuthContext } from '../context/AuthContext';
 import { useRecoveryCodePrompt } from '../context/RecoveryCodePromptContext';
 import { useNavigate } from '../utils/clientRouter';
 import { generateKeys, generateRecoveryCode, privateKeyMatchesPublicKey, protectPrivateKeyWithPassword, restorePrivateKeyWithPassword } from '../utils/encryption';
-import { EnvelopeIcon, KeyIcon, LockClosedIcon, UserPlusIcon } from '@heroicons/react/24/outline';
+import { EyeIcon, EyeSlashIcon, KeyIcon, LockClosedIcon, UserPlusIcon } from '@heroicons/react/24/outline';
 import { getDeviceFingerprint } from '../utils/deviceIdentity';
 import { loadDevicePrivateKey, saveDevicePrivateKey } from '../utils/secureKeyStore';
 import { createFreshDeviceEncryptionIdentity } from '../utils/deviceEncryptionSetup';
 import { getSupabaseClient } from '../utils/supabaseClient';
 import { getGoogleLoginErrorMessage, isExistingPasswordAccountError } from '../utils/googleLoginErrors';
 import MarketingLanding from '../components/MarketingLanding';
+
+const fieldClass = 'min-h-12 w-full rounded-xl border border-white/15 bg-[#0c1118] px-4 py-3 text-base text-white outline-none transition placeholder:text-slate-500 focus:border-signal-accent focus:ring-2 focus:ring-signal-accent/30 disabled:opacity-60';
+const labelClass = 'mb-1.5 block text-sm font-medium text-slate-200';
 
 const Login = () => {
     const isSignupRoute = window.location.pathname === '/signup';
@@ -23,6 +26,7 @@ const Login = () => {
     const [username, setUsername] = useState('');
     const [accountInput, setAccountInput] = useState('');
     const [password, setPassword] = useState('');
+    const [showPassword, setShowPassword] = useState(false);
     const [phone, setPhone] = useState('');
     const [referralCode, setReferralCode] = useState('');
     const [otp, setOtp] = useState('');
@@ -113,6 +117,7 @@ const Login = () => {
                         if (googleEmail) setAccountInput(googleEmail);
                         setAuthStep('password');
                         setPassword('');
+        setShowPassword(false);
                     }
                     setMessage(getGoogleLoginErrorMessage(error));
                 }
@@ -361,15 +366,15 @@ const Login = () => {
         }
     };
 
-    const title = isLogin ? 'Welcome back' : isRegister ? 'Create your account' : 'Reset password';
-    const helperText = isOtpStep
+    const title = is2FaStep || isOtpStep ? 'Verify your email' : isLogin ? 'Welcome back' : isRegister ? 'Create your account' : 'Reset password';
+    const helperText = is2FaStep ? 'Enter the security code sent to your registered email.' : isOtpStep
         ? `Enter the OTP sent to ${isHandleLogin ? 'your registered email' : cleanEmail || 'your email'}`
         : isLogin
             ? 'Sign in with your email or profile @ID and password. You can also request a sign-in code by email.'
             : isRegister
                 ? 'Verify your email with OTP before your account is activated.'
                 : 'Enter your email and we will send a secure password reset link.';
-    const submitLabel = isOtpStep ? 'Verify OTP' : isLogin ? 'Log in' : isRegister ? 'Create account' : 'Send reset link';
+    const submitLabel = is2FaStep || isOtpStep ? 'Verify OTP' : isLogin ? 'Log in' : isRegister ? 'Create account' : 'Send reset link';
 
     return (
         <div className="h-[100dvh] overflow-y-auto overscroll-contain bg-[#08090b] text-signal-text scroll-smooth">
@@ -417,67 +422,43 @@ const Login = () => {
             </div>}
             {authOpen && <div className="auth-panel-wrap">
             <a href="/login" className="auth-panel-close" aria-label="Close authentication">×</a>
-            <div className="grid w-full max-w-5xl shrink-0 overflow-hidden rounded-2xl border border-white/10 bg-[#121418] shadow-2xl md:grid-cols-[0.95fr_1.05fr]">
-                <div className="hidden min-h-[640px] border-r border-white/10 bg-[#0d1117] p-8 md:flex md:flex-col md:justify-between">
-                    <div>
-                        <div className="mb-10 flex items-center gap-3">
-                            <img src="/ducor-lion-mark.svg" alt="Ducor logo" className="h-11 w-11 rounded-lg object-cover" />
-                            <div>
-                                <h1 className="text-2xl font-bold tracking-normal">Ducor</h1>
-                                <p className="text-sm text-gray-400">A Social Platform for India</p>
-                            </div>
-                        </div>
-                        <div className="space-y-5">
-                            <h2 className="text-4xl font-semibold leading-tight tracking-normal">
-                                Private chats with verified access.
-                            </h2>
-                                <p className="text-base leading-7 text-gray-400">Discover news and resources, publish stories and connect with communities across India.</p>
-                        </div>
+            <div className="grid w-full overflow-hidden rounded-3xl border border-white/10 bg-[#121821] shadow-2xl md:grid-cols-[0.8fr_1fr]">
+                <aside className="relative hidden min-h-[565px] overflow-hidden border-r border-white/10 bg-[#0b131e] md:flex md:flex-col">
+                    <div className="relative z-10 p-9">
+                        <img src="/ducor-lion-mark.svg" alt="Ducor" className="mb-6 h-11 w-11 rounded-xl"/>
+                        <p className="max-w-xs text-3xl font-semibold leading-tight text-white">Private chats. Real connections.</p>
                     </div>
-                    <div className="grid grid-cols-2 gap-3 text-sm">
-                        <div className="rounded-lg border border-white/10 bg-white/[0.03] p-4">
-                            <p className="font-semibold text-white">Email OTP</p>
-                            <p className="mt-1 text-gray-400">Verify before login</p>
-                        </div>
-                        <div className="rounded-lg border border-white/10 bg-white/[0.03] p-4">
-                            <p className="font-semibold text-white">3 attempts</p>
-                            <p className="mt-1 text-gray-400">Then OTP unlock</p>
-                        </div>
-                    </div>
-                </div>
+                    <img src="/marketing/chat.jpg" alt="" className="absolute -bottom-24 right-8 w-56 rotate-[-9deg] rounded-3xl border-4 border-slate-700 shadow-2xl lg:right-14" decoding="async"/>
+                </aside>
 
-                <div className="p-6 sm:p-8">
-                    <div className="mb-7 md:hidden">
-                        <img src="/ducor-lion-mark.svg" alt="Ducor logo" className="mb-3 h-11 w-11 rounded-lg object-cover" />
-                        <h1 className="text-3xl font-bold tracking-normal">Ducor</h1>
-                        <p className="text-sm text-gray-400">Social platform · Made in India</p>
-                    </div>
-
-                    <div className="mb-6 grid grid-cols-2 rounded-lg bg-[#0c0f14] p-1">
+                <div className="min-w-0 px-5 pb-7 pt-14 sm:px-9 sm:pb-9">
+                    <nav aria-label="Account access" className="mb-7 grid grid-cols-2 rounded-xl border border-white/10 bg-[#0c1118] p-1 text-center">
                         <a
                             href="/login?mode=login"
-                            className={`rounded-md px-4 py-2.5 text-sm font-semibold transition-colors ${isLogin || isReset ? 'bg-signal-accent text-white' : 'text-gray-400 hover:text-white'}`}
+                            aria-current={isLogin ? 'page' : undefined}
+                            className={`rounded-lg px-3 py-3 text-sm font-semibold transition-colors ${isLogin || isReset ? 'bg-signal-accent text-white' : 'text-gray-400 hover:text-white'}`}
                         >
                             Login
                         </a>
                         <a
                             href="/signup"
-                            className={`rounded-md px-4 py-2.5 text-sm font-semibold transition-colors ${isRegister ? 'bg-signal-accent text-white' : 'text-gray-400 hover:text-white'}`}
+                            aria-current={isRegister ? 'page' : undefined}
+                            className={`rounded-lg px-3 py-3 text-sm font-semibold transition-colors ${isRegister ? 'bg-signal-accent text-white' : 'text-gray-400 hover:text-white'}`}
                         >
                             Sign up
                         </a>
-                    </div>
+                    </nav>
 
                     <div className="mb-6">
-                        <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-lg bg-signal-accent/15 text-signal-accent">
+                        <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-signal-accent/15 text-signal-accent" aria-hidden="true">
                             {isRegister ? <UserPlusIcon className="h-6 w-6" /> : isOtpStep ? <KeyIcon className="h-6 w-6" /> : <LockClosedIcon className="h-6 w-6" />}
                         </div>
-                        <h2 className="text-2xl font-bold tracking-normal">{title}</h2>
+                        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{title}</h1>
                         <p className="mt-2 text-sm leading-6 text-gray-400">{helperText}</p>
                     </div>
 
                     {message && (
-                        <div className="mb-4 rounded-lg border border-signal-accent/40 bg-signal-accent/10 px-4 py-3 text-sm text-signal-text">
+                        <div role="status" className="mb-4 rounded-lg border border-signal-accent/40 bg-signal-accent/10 px-4 py-3 text-sm text-signal-text">
                             {message}
                         </div>
                     )}
@@ -486,49 +467,43 @@ const Login = () => {
 
                     <form onSubmit={handleSubmit} className="space-y-4">
                         {isRegister && !isOtpStep && (
-                            <input
-                                type="text"
-                                placeholder="Full Name"
-                                value={username}
-                                onChange={(e) => setUsername(e.target.value)}
-                                className="w-full rounded-lg border border-white/10 bg-signal-input px-4 py-3 text-white outline-none transition focus:border-signal-accent focus:ring-2 focus:ring-signal-accent/30"
-                                required
-                            />
+                            <div>
+                                <label htmlFor="auth-name" className={labelClass}>Full name</label>
+                                <input id="auth-name" type="text" autoComplete="name" value={username}
+                                    onChange={(e) => setUsername(e.target.value)} className={fieldClass} required />
+                            </div>
                         )}
-                        {isRegister && !isOtpStep && <input type="text" placeholder="Referral coupon (optional)" value={referralCode} onChange={e => setReferralCode(e.target.value.replace(/[^a-z0-9]/gi, '').toUpperCase().slice(0, 16))} className="w-full rounded-lg border border-violet-400/20 bg-signal-input px-4 py-3 uppercase text-white outline-none transition focus:border-violet-400" />}
-                        <div className="relative">
-                            <EnvelopeIcon className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-500" />
+                        <div>
+                            <label htmlFor="auth-identifier" className={labelClass}>
+                                {isLogin ? 'Email or unique ID' : 'Email address'}
+                            </label>
                             <input
+                                id="auth-identifier"
                                 type={isLogin ? 'text' : 'email'}
-                                placeholder={isLogin ? 'Email or unique ID (@handle)' : 'Email address'}
-                                aria-label={isLogin ? 'Email or unique ID' : 'Email address'}
+                                placeholder={isLogin ? 'you@example.com or @your_id' : 'you@example.com'}
                                 autoComplete={isLogin ? 'username' : 'email'}
                                 autoCapitalize="none"
                                 spellCheck={false}
                                 value={accountInput}
                                 onChange={(e) => setAccountInput(e.target.value)}
-                                className="w-full rounded-lg border border-white/10 bg-signal-input py-3 pl-11 pr-4 text-white outline-none transition focus:border-signal-accent focus:ring-2 focus:ring-signal-accent/30 disabled:cursor-not-allowed disabled:opacity-60"
+                                className={fieldClass}
                                 disabled={isOtpStep || is2FaStep}
                                 required
                             />
                         </div>
                         {isRegister && !isOtpStep && (
-                            <input
-                                type="text"
-                                placeholder="Phone number"
-                                value={phone}
-                                onChange={handlePhoneChange}
-                                inputMode="numeric"
-                                pattern="\d{10}"
-                                maxLength={10}
-                                className="w-full rounded-lg border border-white/10 bg-signal-input px-4 py-3 text-white outline-none transition focus:border-signal-accent focus:ring-2 focus:ring-signal-accent/30"
-                                required
-                            />
+                            <div>
+                                <label htmlFor="auth-phone" className={labelClass}>Phone number</label>
+                                <input id="auth-phone" type="tel" autoComplete="tel-national"
+                                    value={phone} onChange={handlePhoneChange} inputMode="numeric"
+                                    pattern="\d{10}" maxLength={10} className={fieldClass} required />
+                            </div>
                         )}
                         {is2FaStep ? (
                             <input
                                 type="text"
-                                placeholder="Email security code"
+                                aria-label="Email security code"
+                                autoComplete="one-time-code"
                                 value={twoFactorCode}
                                 onChange={(e) => setTwoFactorCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                                 inputMode="numeric"
@@ -538,17 +513,26 @@ const Login = () => {
                             />
                         ) : !isOtpStep && !isReset && (
                             <div>
-                                <input
-                                    type="password"
-                                    placeholder="Password"
-                                    autoComplete={isRegister ? 'new-password' : 'current-password'}
-                                    value={password}
-                                    onChange={(e) => setPassword(e.target.value)}
-                                    className="w-full rounded-lg border border-white/10 bg-signal-input px-4 py-3 text-white outline-none transition focus:border-signal-accent focus:ring-2 focus:ring-signal-accent/30 disabled:cursor-not-allowed disabled:opacity-50"
-                                    disabled={passwordLocked}
-                                    required
-                                    minLength={undefined}
-                                />
+                                <label htmlFor="auth-password" className={labelClass}>Password</label>
+                                <div className="relative">
+                                    <input
+                                        id="auth-password"
+                                        type={showPassword ? 'text' : 'password'}
+                                        autoComplete={isRegister ? 'new-password' : 'current-password'}
+                                        value={password}
+                                        onChange={(e) => setPassword(e.target.value)}
+                                        className={`${fieldClass} pr-14`}
+                                        disabled={passwordLocked}
+                                        required
+                                    />
+                                    <button type="button"
+                                        className="absolute inset-y-0 right-0 grid w-12 place-items-center rounded-r-xl text-slate-400 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-signal-accent"
+                                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                                        onClick={() => setShowPassword(show => !show)}
+                                        disabled={passwordLocked}>
+                                        {showPassword ? <EyeSlashIcon aria-hidden="true" className="h-5 w-5"/> : <EyeIcon aria-hidden="true" className="h-5 w-5"/>}
+                                    </button>
+                                </div>
                                 {isLogin && attemptsRemaining !== null && !passwordLocked && (
                                     <p className="mt-2 text-xs text-yellow-300">
                                         {attemptsRemaining} password attempt{attemptsRemaining === 1 ? '' : 's'} remaining
@@ -559,7 +543,8 @@ const Login = () => {
                         {isOtpStep && (
                             <input
                                 type="text"
-                                placeholder="Email OTP"
+                                aria-label="Email verification code"
+                                autoComplete="one-time-code"
                                 value={otp}
                                 onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
                                 inputMode="numeric"
@@ -569,6 +554,14 @@ const Login = () => {
                             />
                         )}
 
+                        {isRegister && !isOtpStep && (
+                            <div>
+                                <label htmlFor="auth-referral" className={labelClass}>Referral coupon <span className="font-normal text-slate-400">(optional)</span></label>
+                                <input id="auth-referral" type="text" value={referralCode}
+                                    onChange={e => setReferralCode(e.target.value.replace(/[^a-z0-9]/gi, '').toUpperCase().slice(0, 16))}
+                                    className={`${fieldClass} uppercase`} />
+                            </div>
+                        )}
                         <button
                             type="submit"
                             disabled={submitting}
@@ -579,7 +572,7 @@ const Login = () => {
                     </form>
 
                     <div className="mt-6 flex flex-col items-center gap-3 text-center">
-                        {isLogin && !isOtpStep && (
+                        {isLogin && !isOtpStep && !is2FaStep && (
                             <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-2">
                                 <button
                                     type="button"
@@ -612,7 +605,7 @@ const Login = () => {
                 </div>
             </div>
             </div>}
-            <a href="#features" className="auth-scroll-cue" aria-label="Explore Ducor features"><span>Explore Ducor</span><b>↓</b></a>
+            {!authOnly && <a href="#features" className="auth-scroll-cue" aria-label="Explore Ducor features"><span>Explore Ducor</span><b>↓</b></a>}
             </section>
             {!authOnly && <MarketingLanding />}
         </div>
